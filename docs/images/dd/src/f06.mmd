@@ -1,0 +1,19 @@
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant FE as FE (SCR-04)
+    participant C as OrderController
+    participant S as OrderService
+    participant DB as PostgreSQL
+    U->>FE: Bấm mã đơn / quét QR
+    FE->>C: GET /api/orders/{orderCode}
+    C->>S: getDetail(orderCode)
+    S->>DB: SELECT orders ⟕ warehouse WHERE order_code = ?
+    alt Không có
+        S-->>C: SYSS-1100 (404)
+        C-->>FE: 404 → trang thông báo + Về danh sách
+    else Có
+        S->>DB: SELECT order_history ⟕ warehouse ⟕ fail_reason ORDER BY performed_at DESC
+        S-->>C: OrderDetail (+ canConfirmDelivery)
+        C-->>FE: 200 SYSS-0001
+    end

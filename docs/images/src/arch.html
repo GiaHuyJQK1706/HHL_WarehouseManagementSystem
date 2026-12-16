@@ -1,0 +1,120 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+body{margin:0;background:#fff;font-family:Inter,sans-serif}
+text{font-family:Inter,sans-serif;fill:#1f1f1f}
+.t{font-size:15px;font-weight:600}.s{font-size:12.5px;fill:#555}.h{font-size:20px;font-weight:700}
+.lbl{font-size:12px;fill:#555}
+.box{fill:#fff;stroke:#c9c6bc;stroke-width:1.5;rx:10}
+.grp{fill:#f7f6f2;stroke:#c9c6bc;stroke-width:1.5;stroke-dasharray:6 4;rx:14}
+.be{fill:#eef4fb;stroke:#6b9bd1;stroke-width:1.5;rx:8}
+.bt{fill:#fff7e6;stroke:#e0a526;stroke-width:1.5;rx:8}
+.db{fill:#e9f6ec;stroke:#3aa55a;stroke-width:1.8;rx:10}
+.ex{fill:#f3eefb;stroke:#9a7fd1;stroke-width:1.5;rx:10}
+.a{stroke:#8a877e;stroke-width:1.6;fill:none;marker-end:url(#ar)}
+.d{stroke:#8a877e;stroke-width:1.6;fill:none;marker-end:url(#ar);stroke-dasharray:5 4}
+</style></head><body>
+<svg width="1320" height="730" viewBox="0 0 1320 730" xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="ar" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a877e"/></marker></defs>
+<text x="30" y="40" class="h">Kiến trúc tổng thể WMS · 3 tầng (SPA – REST API – PostgreSQL) + Scheduler / Mail / File</text>
+
+<!-- Client -->
+<rect x="30" y="90" width="200" height="110" class="box"/>
+<text x="130" y="130" text-anchor="middle" class="t">Nhân viên kho</text>
+<text x="130" y="152" text-anchor="middle" class="s">Trình duyệt (Chrome/Edge)</text>
+<text x="130" y="172" text-anchor="middle" class="s">Login: user + mật khẩu + mã kho</text>
+<rect x="30" y="250" width="200" height="90" class="box"/>
+<text x="130" y="285" text-anchor="middle" class="t">Máy quét / điện thoại</text>
+<text x="130" y="307" text-anchor="middle" class="s">Quét QR trên nhãn A5</text>
+<text x="130" y="325" text-anchor="middle" class="s">→ mở /orders/{mã đơn}</text>
+
+<!-- Frontend -->
+<rect x="280" y="90" width="230" height="250" class="grp"/>
+<text x="395" y="120" text-anchor="middle" class="t">Frontend · Vue 3 SPA</text>
+<text x="300" y="150" class="s">• Vite + TypeScript</text>
+<text x="300" y="172" class="s">• Vue Router (guard đăng nhập)</text>
+<text x="300" y="194" class="s">• Pinia (auth, kho đang chọn)</text>
+<text x="300" y="216" class="s">• Axios (interceptor JWT, lỗi SYSS)</text>
+<text x="300" y="238" class="s">• Element Plus (bảng, form, dialog)</text>
+<rect x="300" y="262" width="190" height="60" class="box"/>
+<text x="395" y="287" text-anchor="middle" class="t" style="font-size:13.5px">Nginx</text>
+<text x="395" y="307" text-anchor="middle" class="s">static FE + proxy /api → BE</text>
+
+<!-- Backend -->
+<rect x="560" y="70" width="480" height="640" class="grp"/>
+<text x="800" y="100" text-anchor="middle" class="t">Backend · Spring Boot 4 · Java 21</text>
+<rect x="580" y="120" width="250" height="56" class="be"/>
+<text x="705" y="143" text-anchor="middle" class="t" style="font-size:13.5px">Security Filter (JWT)</text>
+<text x="705" y="163" text-anchor="middle" class="s">Spring Security · BCrypt</text>
+<rect x="580" y="196" width="250" height="56" class="be"/>
+<text x="705" y="219" text-anchor="middle" class="t" style="font-size:13.5px">Controller · REST /api/**</text>
+<text x="705" y="239" text-anchor="middle" class="s">DTO + Bean Validation</text>
+<rect x="580" y="272" width="250" height="150" class="be"/>
+<text x="705" y="296" text-anchor="middle" class="t" style="font-size:13.5px">Service (nghiệp vụ, @Transactional)</text>
+<text x="596" y="320" class="s">AuthService · OrderService</text>
+<text x="596" y="340" class="s">ImportService · LabelService</text>
+<text x="596" y="360" class="s">DeliveryService · ReportService</text>
+<text x="596" y="380" class="s">DispatchService (Haversine)</text>
+<text x="596" y="400" class="s">ReturnService</text>
+<rect x="580" y="442" width="250" height="56" class="be"/>
+<text x="705" y="465" text-anchor="middle" class="t" style="font-size:13.5px">Repository</text>
+<text x="705" y="485" text-anchor="middle" class="s">Spring Data JPA · HikariCP</text>
+<rect x="580" y="518" width="440" height="72" class="be"/>
+<text x="800" y="542" text-anchor="middle" class="t" style="font-size:13.5px">Common</text>
+<text x="800" y="562" text-anchor="middle" class="s">ApiResponse · SYSS ErrorCode · GlobalExceptionHandler · Validator</text>
+<text x="800" y="580" text-anchor="middle" class="s">OrderCodeGenerator · OrderHistoryWriter · WarehouseCapacity</text>
+<rect x="580" y="610" width="440" height="80" class="be"/>
+<text x="800" y="634" text-anchor="middle" class="t" style="font-size:13.5px">Config &amp; vận hành</text>
+<text x="800" y="654" text-anchor="middle" class="s">Profile dev/test/prod · Flyway · TZ Asia/Ho_Chi_Minh</text>
+<text x="800" y="674" text-anchor="middle" class="s">Logback (log batch, mail lỗi) · Actuator health</text>
+
+<rect x="850" y="120" width="170" height="150" class="bt"/>
+<text x="935" y="144" text-anchor="middle" class="t" style="font-size:13.5px">Scheduler</text>
+<text x="862" y="166" class="s">@Scheduled +</text>
+<text x="862" y="184" class="s">PG advisory lock</text>
+<text x="862" y="208" class="s">BATCH-01 Điều phối</text>
+<text x="862" y="226" class="s">  0 */20 * * * *</text>
+<text x="862" y="248" class="s">BATCH-02 Hoàn hàng</text>
+<text x="862" y="264" class="s">  0 0 10-22 * * *</text>
+<rect x="850" y="290" width="170" height="92" class="bt"/>
+<text x="935" y="314" text-anchor="middle" class="t" style="font-size:13.5px">File (Excel)</text>
+<text x="862" y="336" class="s">Apache POI: import,</text>
+<text x="862" y="354" class="s">nhãn A5, Report01/02</text>
+<text x="862" y="372" class="s">ZXing: Code128 + QR</text>
+<rect x="850" y="402" width="170" height="96" class="bt"/>
+<text x="935" y="426" text-anchor="middle" class="t" style="font-size:13.5px">Mail</text>
+<text x="862" y="448" class="s">Spring Mail</text>
+<text x="862" y="466" class="s">2 mẫu mail hoàn hàng</text>
+<text x="862" y="484" class="s">(BNH, NCC)</text>
+
+<!-- Right -->
+<rect x="1090" y="530" width="200" height="130" class="db"/>
+<text x="1190" y="560" text-anchor="middle" class="t">PostgreSQL</text>
+<text x="1190" y="582" text-anchor="middle" class="s">8 bảng nghiệp vụ</text>
+<text x="1190" y="602" text-anchor="middle" class="s">Flyway V1–V3</text>
+<text x="1190" y="622" text-anchor="middle" class="s">pg_trgm (tìm tương đối)</text>
+<text x="1190" y="642" text-anchor="middle" class="s">advisory lock (batch)</text>
+<rect x="1090" y="290" width="200" height="92" class="ex"/>
+<text x="1190" y="318" text-anchor="middle" class="t">File template</text>
+<text x="1190" y="340" text-anchor="middle" class="s">classpath:/templates/</text>
+<text x="1190" y="358" text-anchor="middle" class="s">INB_ImportData, LabelTemp,</text>
+<text x="1190" y="374" text-anchor="middle" class="s">Report01, Report02 (.xlsx)</text>
+<rect x="1090" y="410" width="200" height="88" class="ex"/>
+<text x="1190" y="438" text-anchor="middle" class="t">SMTP Server</text>
+<text x="1190" y="460" text-anchor="middle" class="s">dev: Mailpit (Docker)</text>
+<text x="1190" y="478" text-anchor="middle" class="s">prod: SMTP công ty</text>
+
+<!-- arrows -->
+<path d="M230,145 L278,145" class="a"/>
+<path d="M230,295 L255,295 L255,175 L278,175" class="a"/>
+<path d="M490,292 L535,292 L535,148 L578,148" class="a"/>
+
+<path d="M578,232 L515,232" class="d"/>
+<text x="1055" y="140" class="lbl"></text>
+<path d="M830,470 L840,470 L840,508 L1050,508 L1050,595 L1088,595" class="a"/>
+<text x="1054" y="585" class="lbl">JDBC</text>
+<path d="M1020,336 L1088,336" class="a"/>
+<path d="M1020,454 L1088,454" class="a"/>
+<text x="1030" y="447" class="lbl">SMTP</text>
+<path d="M850,195 L832,195 L832,300" class="a"/>
+<text x="30" y="400" class="lbl">——▸ yêu cầu HTTPS · REST JSON, header Authorization: Bearer &lt;JWT&gt;</text><text x="30" y="420" class="lbl">- - ▸ phản hồi JSON chuẩn {code: SYSS-xxxx, message, data}</text>
+<text x="30" y="440" class="lbl">      hoặc file .xlsx (nhãn, report, file lỗi import) trả về</text><text x="30" y="458" class="lbl">      dạng stream, không lưu trên server</text>
+</svg></body></html>

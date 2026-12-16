@@ -1,0 +1,23 @@
+---
+title: Pha 2 · Chọn kho, ghi dữ liệu, kết thúc
+---
+flowchart TB
+    H["① Đọc 20 kho → free[kho] = available"]
+    H --> I["② WarehouseSelector.select(orders, kho)<br/>mỗi đơn: kho free > 0, Haversine min,<br/>hòa → mã kho nhỏ hơn"]
+    I --> J["③ Đơn có kho: UPDATE orders status 1,<br/>kho, stored_at = runAt<br/>+ INSERT order_history (status 1)"]
+    I --> K["④ Đơn không có kho:<br/>giữ status 0 (skipped)"]
+    J --> L["⑤ Theo id kho tăng dần: SELECT … FOR UPDATE<br/>→ available = available − n<br/>(0 dòng cập nhật → lỗi)"]
+    K --> L
+    L --> P["⑥ COMMIT T1 → nhả advisory lock"]
+    P --> Q["batch_log SUCCESS<br/>total / success / skipped"] --> R(["Kết thúc · Nút: 200 DispatchResult"])
+    J -. lỗi .-> X["⑦ ROLLBACK T1<br/>batch_log FAILED + message"]
+    L -. lỗi / lock timeout .-> X
+    X --> X2(["Batch: lượt sau chạy lại<br/>Nút: 500 SYSS-0002"])
+    classDef ok fill:#e9f6ec,stroke:#3aa55a
+    classDef bad fill:#fdecec,stroke:#c53030
+    classDef dec fill:#fff7e6,stroke:#e0a526
+    classDef jmp fill:#eef3fb,stroke:#4a6fa5
+    class P,Q,R ok
+    class D,D2,X,X2 bad
+    class C,G dec
+    class T2,T3,T4 jmp
