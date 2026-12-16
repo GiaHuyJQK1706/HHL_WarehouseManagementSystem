@@ -1,0 +1,26 @@
+# Profile prod: mọi giá trị nhạy cảm bắt buộc qua biến môi trường.
+# ProdConfigValidator dừng BE nếu APP_PUBLIC_URL / JWT_SECRET / MAIL_HOST sai (thiết kế 2.1.6).
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+
+app:
+  public-url: ${APP_PUBLIC_URL:}
+  jwt:
+    secret: ${JWT_SECRET:}
+
+wms:
+  mail:
+    from: ${MAIL_FROM:WMS <no-reply@wms.local>}
+
+logging:
+  level:
+    root: INFO

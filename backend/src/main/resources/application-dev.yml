@@ -1,0 +1,17 @@
+# Profile dev: chạy trên máy lập trình viên với docker compose (wms-db + mailpit).
+# Ghi đè cá nhân: tạo application-local.yml cùng thư mục chạy (KHÔNG commit).
+spring:
+  config:
+    import: optional:file:./application-local.yml
+  jpa:
+    show-sql: false
+
+app:
+  public-url: ${APP_PUBLIC_URL:http://localhost:5173}
+  jwt:
+    # Khóa chỉ dùng cho dev (>= 32 byte). Prod bắt buộc đặt JWT_SECRET.
+    secret: ${JWT_SECRET:dev-only-secret-change-me-0123456789abcdef}
+
+logging:
+  level:
+    com.hhl.wms: DEBUG

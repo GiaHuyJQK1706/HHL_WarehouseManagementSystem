@@ -1,0 +1,73 @@
+# Môi trường local (thiết kế 2.1.6)
+#   Dev (chạy BE/FE trên máy):   docker compose up -d                -> wms-db + mailpit
+#   Chạy đủ 4 service (IT/E2E):  docker compose --profile full up -d --build
+# Biến môi trường: copy .env.example -> .env (không commit .env)
+name: wms
+
+services:
+  wms-db:
+    image: postgres:18
+    container_name: wms-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-wms}
+      POSTGRES_USER: ${DB_USER:-wms}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-wms}
+      TZ: Asia/Ho_Chi_Minh
+      PGTZ: Asia/Ho_Chi_Minh
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - wms-db-data:/var/lib/postgresql   # postgres 18+: dữ liệu ở /var/lib/postgresql/18/docker
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    container_name: wms-mailpit
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+      MP_MAX_MESSAGES: 5000
+    ports:
+      - "1025:1025"   # SMTP
+      - "8025:8025"   # Web UI: http://localhost:8025
+
+  wms-be:
+    profiles: ["full"]
+    build: ./backend
+    container_name: wms-be
+    depends_on:
+      wms-db:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      DB_URL: jdbc:postgresql://wms-db:5432/${DB_NAME:-wms}
+      DB_USER: ${DB_USER:-wms}
+      DB_PASSWORD: ${DB_PASSWORD:-wms}
+      JWT_SECRET: ${JWT_SECRET:-}
+      MAIL_HOST: ${MAIL_HOST:-mailpit}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:8081}
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "8080:8080"
+
+  wms-fe:
+    profiles: ["full"]
+    build: ./frontend
+    container_name: wms-fe
+    depends_on:
+      - wms-be
+    ports:
+      - "${FE_PORT:-8081}:80"
+
+volumes:
+  wms-db-data:

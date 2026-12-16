@@ -1,0 +1,18 @@
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant FE as FE (SCR-05)
+    participant C as ReportController
+    participant S as ReportService
+    participant X as ReportWriter (POI)
+    participant DB as PostgreSQL
+    U->>FE: Chọn tab, Ngày/Tháng, từ–đến, ≤ 10 kho → Xuất Excel
+    FE->>C: POST /api/reports/01 | /02
+    C->>S: validate (SYSS-0008/0009/0010/0011/0013/0005)
+    S->>S: Chuẩn hóa kỳ: DAY [from, to] · MONTH [01/from, 01/to]
+    S->>DB: SELECT kho × generate_series(kỳ) ⟕ orders (R01) / order_history (R02)
+    DB-->>S: số liệu đủ mọi kỳ (kỳ không có dữ liệu = 0)
+    S->>X: Điền template: R01 → sheet "BaoCao" · R02 → 1 sheet/kho
+    X-->>S: Report0x_yyyyMMddHHmmss.xlsx
+    S-->>C: byte[]
+    C-->>FE: 200 file

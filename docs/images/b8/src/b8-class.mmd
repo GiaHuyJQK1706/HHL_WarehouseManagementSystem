@@ -1,0 +1,42 @@
+classDiagram
+    direction LR
+    class DispatchJob {
+      +run() «@Scheduled cron»
+    }
+    class DispatchController {
+      +run(principal) ResponseEntity
+    }
+    class DispatchService {
+      +run(TriggerType, String performer) DispatchResult
+    }
+    class WarehouseSelector {
+      +select(orders, warehouses)$ Result
+      +distanceKm(lat1, lon1, lat2, lon2)$ double
+    }
+    class BatchLockService {
+      +tryLock(String key) boolean
+    }
+    class BatchLogService {
+      +start(job, trigger, by) long
+      +finish(id, status, counts, msg)
+      +skipped(job, trigger, by)
+    }
+    class WarehouseCapacityService {
+      +reserve(whId, n)
+      +release(whId, n)
+    }
+    class OrderHistoryWriter {
+      +writeAll(List~History~)
+    }
+    class DispatchProperties {
+      cron, batchSize=100, enabled
+      lockTimeout=5s, statementTimeout=60s
+    }
+    DispatchJob --> DispatchService
+    DispatchController --> DispatchService
+    DispatchService --> BatchLockService
+    DispatchService --> BatchLogService
+    DispatchService --> WarehouseSelector
+    DispatchService --> WarehouseCapacityService
+    DispatchService --> OrderHistoryWriter
+    DispatchService ..> DispatchProperties

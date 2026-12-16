@@ -1,0 +1,84 @@
+erDiagram
+    users ||--o{ user_warehouse : "được phân"
+    warehouse ||--o{ user_warehouse : "giao cho"
+    warehouse |o--o{ orders : "lưu đơn"
+    orders ||--|{ order_history : "có lịch sử"
+    warehouse |o--o{ order_history : "tại kho"
+    fail_reason |o--o{ order_history : "lý do thất bại"
+
+    warehouse {
+        bigint id PK
+        varchar code UK "K-TTT..."
+        varchar name
+        varchar address
+        float8 latitude
+        float8 longitude
+        int capacity
+        int available "0..capacity"
+    }
+    users {
+        bigint id PK
+        varchar username UK
+        varchar password_hash "BCrypt"
+        varchar full_name
+    }
+    user_warehouse {
+        bigint user_id PK,FK
+        bigint warehouse_id PK,FK
+    }
+    orders {
+        bigint id PK
+        varchar order_code UK "DH-yyMMdd-XXXXX"
+        smallint status "0..4"
+        bigint warehouse_id FK "null khi status 0"
+        varchar supplier_name "NCC (50)"
+        varchar supplier_address "(200)"
+        varchar supplier_phone "số, ≤11"
+        varchar supplier_email "(50), tùy chọn"
+        float8 supplier_lat
+        float8 supplier_lon
+        varchar receiver_name "BNH (50)"
+        varchar receiver_address "(200)"
+        varchar receiver_phone "số, ≤11"
+        varchar receiver_email "(50), tùy chọn"
+        float8 receiver_lat
+        float8 receiver_lon
+        timestamptz created_at
+        timestamptz stored_at
+        timestamptz delivered_at
+        smallint fail_count
+        timestamptz returned_at
+        varchar created_by
+    }
+    order_history {
+        bigint id PK
+        bigint order_id FK
+        bigint warehouse_id FK
+        smallint status
+        varchar fail_reason_code FK "chỉ khi status 3"
+        varchar performed_by "username / system"
+        timestamptz performed_at
+    }
+    fail_reason {
+        varchar code PK "LD1..LD5"
+        varchar description
+        smallint sort_order
+    }
+    order_sequence {
+        date seq_date PK
+        int last_value "1..99999"
+    }
+    batch_log {
+        bigint id PK
+        varchar job_name "DISPATCH / RETURN"
+        varchar trigger_type "SCHEDULE / MANUAL"
+        varchar triggered_by
+        varchar status "RUNNING/SUCCESS/FAILED/SKIPPED"
+        timestamptz started_at
+        timestamptz finished_at
+        int total_count
+        int success_count
+        int skipped_count
+        int error_count
+        text message
+    }
