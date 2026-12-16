@@ -1,0 +1,8 @@
+Subject: [WMS] Thông báo hoàn trả đơn hàng {{orderCode}}
+
+Xin chào {{supplierName}}, bạn có đơn hàng từ
+Mã đơn: {{orderCode}}
+Người nhận: {{receiverName}}
+Địa chỉ nhận: {{receiverAddress}}
+Do đã quá {{failCount}} lần thực hiện giao hàng không thành công. Đơn hàng của bạn sẽ được hoàn trả về người gửi hàng.
+Trân trọng cảm ơn.
