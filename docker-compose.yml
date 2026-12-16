@@ -52,7 +52,7 @@ services:
       DB_URL: jdbc:postgresql://wms-db:5432/${DB_NAME:-wms}
       DB_USER: ${DB_USER:-wms}
       DB_PASSWORD: ${DB_PASSWORD:-wms}
-      JWT_SECRET: ${JWT_SECRET:-}
+      JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-0123456789abcdef}   # chỉ cho dev; prod bắt buộc đặt
       MAIL_HOST: ${MAIL_HOST:-mailpit}
       MAIL_PORT: ${MAIL_PORT:-1025}
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:8081}

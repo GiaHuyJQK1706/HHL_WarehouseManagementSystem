@@ -44,6 +44,19 @@ Chạy đủ 4 service bằng Docker: `docker compose --profile full up -d --bui
 
 Tài khoản dev (V3, chỉ dùng cho dev/test): `admin / Admin@123` (mọi kho), `user01..03 / User@123`.
 
+## Máy Windows 11 + WSL 2
+
+Chạy toàn bộ trong WSL 2 (Ubuntu), không chạy từ PowerShell/CMD:
+
+1. **Clone vào ổ của WSL** (`~/projects/...`), không clone vào `/mnt/c/...`: ổ Windows qua WSL chậm hơn nhiều lần và Vite không nhận được thay đổi file (hot reload).
+2. **Docker**: Docker Desktop bật *Settings → Resources → WSL integration* cho distro Ubuntu (hoặc Docker Engine cài thẳng trong WSL). Kiểm tra: `docker run --rm hello-world` chạy được trong terminal WSL. Testcontainers (`./mvnw verify`) dùng chung Docker này.
+3. **Công cụ cài trong WSL**: JDK 21 (`sudo apt install openjdk-21-jdk`), Node 22 LTS (qua `nvm`), Python 3 có sẵn. Không dùng JDK/Node bản Windows cho repo này.
+4. **IDE**: VS Code mở bằng extension *WSL* (`code .` trong WSL); IntelliJ mở project qua `\\wsl$\Ubuntu\...` và chọn JDK trong WSL.
+5. **Trình duyệt Windows** mở thẳng `http://localhost:5173`, `:8080`, `:8025` (WSL 2 tự chuyển cổng localhost).
+6. **Trùng cổng 5432**: nếu Windows đã cài PostgreSQL, đặt `DB_PORT=5433` trong `.env` và chạy BE với `DB_URL=jdbc:postgresql://localhost:5433/wms ./mvnw spring-boot:run`.
+7. **Line ending**: `.gitattributes` đã ép LF; nên đặt thêm `git config --global core.autocrlf input` trong WSL. File CRLF sẽ làm `spotless:check` báo lỗi.
+8. (Tùy chọn) Giới hạn RAM cho WSL trong `%UserProfile%\.wslconfig`: `[wsl2]` → `memory=12GB`, đủ cho Postgres, BE, FE, IDE và Testcontainers.
+
 ## Profile
 
 | Profile | Dùng khi | Ghi chú |
