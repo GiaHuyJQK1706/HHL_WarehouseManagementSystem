@@ -1,0 +1,37 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box}body{margin:0;font-family:Inter,Arial,sans-serif;font-size:13px;color:#1f2329;background:#f2f3f5}
+.hdr{height:52px;background:#1d3557;color:#fff;display:flex;align-items:center;padding:0 20px;gap:28px}
+.hdr .logo{font-weight:700;font-size:16px}.hdr .m{opacity:.75}.hdr .m.on{opacity:1;border-bottom:2px solid #fff;padding-bottom:14px;margin-top:16px}
+.hdr .r{margin-left:auto;display:flex;gap:14px;align-items:center}.pill{background:#2f4b73;padding:4px 10px;border-radius:12px}
+.page{padding:18px 22px}.title{font-size:18px;font-weight:700;margin:0 0 12px}
+.card{background:#fff;border:1px solid #e4e6ea;border-radius:8px;padding:14px 16px;margin-bottom:14px}
+.card h3{margin:0 0 10px;font-size:14px}
+.row{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap}
+.f{display:flex;flex-direction:column;gap:4px}.f label{font-size:12px;color:#4e5969}.req{color:#d03050}
+.in{height:32px;border:1px solid #c9cdd4;border-radius:4px;padding:6px 9px;background:#fff;color:#86909c;display:flex;align-items:center;justify-content:space-between}
+.in.v{color:#1f2329}.in.err{border-color:#d03050}.emsg{color:#d03050;font-size:11.5px}
+.btn{height:32px;padding:0 14px;border-radius:4px;border:1px solid #c9cdd4;background:#fff;display:inline-flex;align-items:center;gap:6px;font-weight:500}
+.btn.p{background:#2b6cb0;border-color:#2b6cb0;color:#fff}.btn.g{background:#2f855a;border-color:#2f855a;color:#fff}.btn.o{background:#dd6b20;border-color:#dd6b20;color:#fff}.btn.dis{opacity:.45}
+table{border-collapse:collapse;width:100%;font-size:12px}th{background:#f7f8fa;text-align:left;font-weight:600;color:#4e5969}
+th,td{border-bottom:1px solid #edeef0;padding:7px 8px;vertical-align:top}td a{color:#2b6cb0;text-decoration:underline;white-space:nowrap}
+.tag{padding:2px 8px;border-radius:10px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.s0{background:#e8f0fe;color:#1a56b0}.s1{background:#eef2f7;color:#475569}.s2{background:#e6f6ec;color:#22863a}.s3{background:#fdecec;color:#c53030}.s4{background:#fff4e5;color:#b7791f}
+.n{display:inline-flex;width:18px;height:18px;border-radius:50%;background:#e53e3e;color:#fff;font-size:10.5px;font-weight:700;align-items:center;justify-content:center;margin-right:4px;flex:none}
+.pg{display:flex;justify-content:flex-end;gap:6px;margin-top:10px;align-items:center;color:#4e5969}.pg span.b{border:1px solid #c9cdd4;border-radius:4px;padding:3px 9px;background:#fff}.pg span.on{background:#2b6cb0;color:#fff;border-color:#2b6cb0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px 18px}
+.kv{display:grid;grid-template-columns:140px 1fr;gap:6px 10px;font-size:12.5px}.kv b{color:#4e5969;font-weight:500}
+.mask{position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center}
+.dlg{background:#fff;border-radius:8px;width:520px;box-shadow:0 10px 30px rgba(0,0,0,.25)}.dlg .dh{padding:14px 18px;border-bottom:1px solid #eee;font-weight:700;font-size:15px;display:flex;justify-content:space-between}
+.dlg .db{padding:16px 18px}.dlg .df{padding:12px 18px;border-top:1px solid #eee;display:flex;justify-content:flex-end;gap:8px}
+.chip{background:#eef2f7;border-radius:3px;padding:1px 6px;margin-right:4px;color:#1f2329;font-size:12px}
+.note{font-size:11.5px;color:#86909c}.drop{border:1.5px dashed #c9cdd4;border-radius:6px;padding:22px;text-align:center;color:#4e5969;background:#fafbfc}
+.tabs{display:flex;gap:22px;border-bottom:1px solid #e4e6ea;margin-bottom:14px}.tabs div{padding:8px 2px;color:#4e5969}.tabs .on{color:#2b6cb0;border-bottom:2px solid #2b6cb0;font-weight:600}
+.radio{display:flex;gap:18px}.radio span{display:flex;align-items:center;gap:6px}.rb{width:14px;height:14px;border-radius:50%;border:1.5px solid #86909c;display:inline-block}.rb.on{border:4px solid #2b6cb0}
+.cb{width:14px;height:14px;border:1.5px solid #86909c;border-radius:3px;display:inline-block}.cb.on{background:#2b6cb0;border-color:#2b6cb0}
+.alert{border-radius:6px;padding:10px 12px;font-size:12.5px}.alert.e{background:#fdecec;color:#9b2c2c}.alert.s{background:#e6f6ec;color:#22543d}
+</style></head><body style="min-height:820px"><div class="hdr"><span class="logo">WMS · Quản lý kho</span><span class="m on">Đơn hàng</span><span class="m">Báo cáo</span><div class="r"><span class="pill">Kho: K-TTT</span><span>user01 – Nhân viên kho 01</span><span class="btn" style="height:28px;background:transparent;color:#fff;border-color:#6b84a8">Đăng xuất</span></div></div><div class="page"><div class="row" style="align-items:center;margin-bottom:12px"><span class="btn"><span class="n">1</span>‹ Quay lại</span><div class="title" style="margin:0">Chi tiết đơn hàng <span style="color:#2b6cb0">DH-261129-00041</span></div><span class="tag s3" style="font-size:13px">3 · Giao thất bại</span><span class="btn p" style="margin-left:auto"><span class="n">2</span>Xác nhận giao hàng</span></div>
+<div class="grid2"><div class="card"><h3><span class="n">3</span>Thông tin đơn hàng</h3><div class="kv"><b>Mã đơn hàng</b><span>DH-261129-00041</span><b>Ngày tạo đơn</b><span>29/11/2026 16:40:12</span><b>Trạng thái</b><span>3 · Giao thất bại</span><b>Ngày giao hàng</b><span>30/11/2026 10:05:33</span><b>Số lần thất bại</b><span>2</span><b>Ngày hoàn hàng</b><span>–</span></div></div>
+<div class="card"><h3><span class="n">4</span>Thông tin lưu kho</h3><div class="kv"><b>Mã kho</b><span>K-ND</span><b>Tên kho</b><span>Kho Nghĩa Đô</span><b>Địa chỉ kho</b><span>Số 29, đường Nghĩa Đô, phường Nghĩa Đô, quận Cầu Giấy, Hà Nội</span><b>Ngày lưu kho</b><span>29/11/2026 17:00:02</span></div></div>
+<div class="card"><h3><span class="n">5</span>Nhà cung cấp</h3><div class="kv"><b>Tên</b><span>Shop XYZ</span><b>Địa chỉ</b><span>20 Hoàng Quốc Việt, Cầu Giấy</span><b>Số điện thoại</b><span>0933444555</span><b>Email</b><span>xyz@shop.vn</span></div></div>
+<div class="card"><h3><span class="n">6</span>Bên nhận hàng</h3><div class="kv"><b>Tên</b><span>Lê Văn Cường</span><b>Địa chỉ</b><span>10 Nghĩa Tân, Cầu Giấy</span><b>Số điện thoại</b><span>0966111222</span><b>Email</b><span>cuong.le@gmail.com</span></div></div></div>
+<div class="card"><h3><span class="n">7</span>Lịch sử đơn hàng (mới nhất trước)</h3><table><tr><th>Thời gian</th><th>Trạng thái</th><th>Mã kho</th><th>Lý do giao thất bại</th><th>Người thực hiện</th></tr><tr><td>30/11/2026 10:05</td><td><span class="tag s3">3 · Giao thất bại</span></td><td>K-ND</td><td>LD1 – Khách hàng vắng, hẹn giao sau</td><td>user01</td></tr><tr><td>29/11/2026 17:00</td><td><span class="tag s3">3 · Giao thất bại</span></td><td>K-ND</td><td>LD2 – Không liên hệ được với khách hàng</td><td>user01</td></tr><tr><td>29/11/2026 17:00</td><td><span class="tag s1">1 · Lưu kho</span></td><td>K-ND</td><td></td><td>system</td></tr><tr><td>29/11/2026 16:40</td><td><span class="tag s0">0 · Đơn hàng mới</span></td><td></td><td></td><td>user01</td></tr></table></div></div></body></html>

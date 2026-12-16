@@ -1,0 +1,17 @@
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant FE as FE (SCR-02)
+    participant C as OrderController
+    participant S as OrderService
+    participant DB as PostgreSQL
+    U->>FE: Nhập điều kiện → Tìm kiếm
+    FE->>C: GET /api/orders?orderCode&phone&statuses&warehouseCodes&page&size
+    C->>C: Validate query (SYSS-0003/0004/0005)
+    C->>S: search(criteria, page)
+    S->>DB: SELECT count(*) … WHERE <điều kiện động>
+    S->>DB: SELECT … ORDER BY created_at DESC, id DESC LIMIT size OFFSET (page-1)*size
+    DB-->>S: rows
+    S-->>C: PageResponse<OrderListItem>
+    C-->>FE: 200 SYSS-0001
+    FE-->>U: Bảng + phân trang

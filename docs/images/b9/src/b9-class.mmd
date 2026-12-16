@@ -1,0 +1,31 @@
+classDiagram
+    direction LR
+    class ReturnJob {
+      +run() @Scheduled cron 0 0 10-22 * * *
+    }
+    class ReturnService {
+      +run(trigger, performer) ReturnResult
+      -processInTx(runAt) List~ReturnedOrder~
+    }
+    class BatchLockService { +tryLock(key) boolean }
+    class OrderHistoryWriter { +writeBatch(list) }
+    class WarehouseCapacityService { +release(whId, n) }
+    class ReturnMailSender {
+      +sendAll(orders) MailSummary
+      -render(order, kind) Mail
+    }
+    class MailTemplateRenderer { +render(template, vars) String }
+    class MailGateway { <<interface>> +send(Mail) }
+    class SmtpMailGateway { JavaMailSender }
+    class BatchLogService { +start() +finish() +fail() }
+    class ReturnProperties { cron, zone, batchSize, lockKey, mailFrom, smtpDownThreshold }
+    ReturnJob --> ReturnService
+    ReturnService --> BatchLockService
+    ReturnService --> OrderHistoryWriter
+    ReturnService --> WarehouseCapacityService
+    ReturnService --> ReturnMailSender
+    ReturnService --> BatchLogService
+    ReturnService --> ReturnProperties
+    ReturnMailSender --> MailTemplateRenderer
+    ReturnMailSender --> MailGateway
+    SmtpMailGateway ..|> MailGateway

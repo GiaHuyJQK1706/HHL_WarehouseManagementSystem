@@ -1,0 +1,26 @@
+---
+title: Pha 2 · Gửi mail sau commit (ngoài transaction)
+---
+flowchart TB
+    S(["mailQueue (đúng thứ tự delivered_at, id)"]) --> L{"Còn đơn?"}
+    L -- Có --> R["⑦ Render mẫu BNH<br/>(return-receiver.txt)"]
+    R --> RE{"Có email BNH?"}
+    RE -- Không --> RS["skipped++ · WARN NO_EMAIL"]
+    RE -- Có --> RG["Gửi mail BNH"]
+    RG -. lỗi .-> RF["failed++ · WARN SEND_FAIL<br/>(không rollback)"]
+    RS --> N["⑧ Render mẫu NCC<br/>(return-supplier.txt)"]
+    RG --> N
+    RF --> N
+    N --> NE{"Có email NCC?"}
+    NE -- Không --> NS["skipped++"] --> L
+    NE -- Có --> NG["Gửi mail NCC"] --> L
+    NG -. lỗi .-> NF["failed++"] --> L
+    L -- Hết --> Z["⑨ batch_log SUCCESS<br/>total, success, skipped (mail), error (mail)"] --> Z2(["Kết thúc"])
+    DOWN["SMTP không kết nối 3 lần liên tiếp<br/>→ ngừng thử, mail còn lại = failed"]
+    RF -.-> DOWN
+    classDef ok fill:#e9f6ec,stroke:#3aa55a
+    classDef bad fill:#fdecec,stroke:#c53030
+    classDef dec fill:#fff7e6,stroke:#e0a526
+    class Z,Z2,RG,NG ok
+    class RF,NF,DOWN bad
+    class L,RE,NE dec

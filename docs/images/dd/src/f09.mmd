@@ -1,0 +1,32 @@
+sequenceDiagram
+    autonumber
+    participant T as Scheduler (BATCH-02 0 0 10-22 * * *)
+    participant S as ReturnService
+    participant L as BatchLogService (REQUIRES_NEW)
+    participant DB as PostgreSQL
+    participant M as MailService
+    participant SMTP as SMTP
+    T->>S: run()
+    Note over S,DB: BEGIN T1
+    S->>DB: SELECT pg_try_advisory_xact_lock('WMS_RETURN')
+    alt false
+        S->>L: batch_log SKIPPED
+    else true
+        S->>L: batch_log RUNNING
+        S->>DB: SELECT ≤ 100 đơn status 3, fail_count ≥ 3 ORDER BY delivered_at FOR UPDATE SKIP LOCKED
+        loop từng đơn (giao sớm nhất trước)
+            S->>DB: UPDATE orders status 4, returned_at = runAt
+            S->>DB: INSERT order_history (status 4, kho, 'system')
+            S->>S: m[kho] += 1, thêm vào danh sách mail
+        end
+        loop từng kho có m > 0 (theo id)
+            S->>DB: SELECT … FOR UPDATE → UPDATE available = LEAST(capacity, available + m)
+        end
+        Note over S,DB: COMMIT T1
+        loop từng đơn đã hoàn (cùng thứ tự)
+            S->>M: send(mail BNH) rồi send(mail NCC)
+            M->>SMTP: SMTP
+            M-->>S: lỗi / không có email → log, errorCount += 1
+        end
+        S->>L: batch_log SUCCESS (total, success, error_count)
+    end

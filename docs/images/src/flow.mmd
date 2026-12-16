@@ -1,0 +1,29 @@
+flowchart TB
+    START(( )) --> S01
+    QR["Quét QR trên nhãn"] -->|"/orders/:code"| G{"Đã đăng nhập?"}
+    G -->|Chưa| S01
+    G -->|Rồi| S05
+    S01["SCR-01 Đăng nhập"] -->|"Đăng nhập OK"| S02
+    S01 -.->|"redirect sau login"| S05
+    S02["SCR-02 Danh sách đơn hàng"] -->|"Tạo đơn"| S03["SCR-03 Tạo đơn hàng"]
+    S03 -->|"Lưu OK / Hủy"| S02
+    S02 -->|"Import"| P01["POP-01 Import đơn"]
+    P01 -->|"Thành công / Đóng"| S02
+    P01 -.->|"Có lỗi"| F1[/"INB_ImportError_yyyyMMdd.xlsx"/]
+    S02 -->|"Điều phối"| C1["DLG-01 Xác nhận điều phối"]
+    C1 -->|"Kết quả"| S02
+    S02 -->|"Xuất nhãn ≤10 đơn"| F2[/"Labels_yyyyMMdd.xlsx"/]
+    S02 -->|"Bấm mã đơn"| S05["SCR-04 Chi tiết đơn hàng"]
+    S05 -->|"Xác nhận giao hàng"| P02["POP-02 Xác nhận giao hàng"]
+    P02 -->|"Confirm OK"| S05
+    S05 -->|"Quay lại"| S02
+    S02 -->|"Menu Báo cáo"| S06["SCR-05 Báo cáo thống kê"]
+    S06 -->|"Menu Đơn hàng"| S02
+    S06 -->|"Xuất"| F3[/"Report01 / Report02 .xlsx"/]
+    S02 -->|"Đăng xuất"| S01
+    classDef scr fill:#eef4fb,stroke:#6b9bd1,stroke-width:1.5px
+    classDef pop fill:#fff7e6,stroke:#e0a526,stroke-width:1.5px
+    classDef file fill:#e9f6ec,stroke:#3aa55a
+    class S01,S02,S03,S05,S06 scr
+    class P01,P02,C1 pop
+    class F1,F2,F3 file
