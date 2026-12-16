@@ -1,0 +1,52 @@
+# ===== Bảo mật: KHÔNG commit (CLAUDE.md mục 4) =====
+.env
+.env.*
+!.env.example
+application-local.yml
+application-local.yaml
+**/application-local.yml
+*.pem
+*.key
+*.p12
+*.jks
+
+# DB dump / dữ liệu local (migration hợp lệ nằm ở backend/src/main/resources/db/migration)
+*.db
+*.sqlite
+*.dump
+*.backup
+*.sql.gz
+dump*.sql
+**/dumps/
+**/backups/
+pgdata/
+
+# Dữ liệu test lớn (chỉ để file nhỏ ở src/test/resources/db/testdata/)
+**/testdata/large/
+*.zip
+*.tar.gz
+
+# ===== Backend (Maven) =====
+backend/target/
+!.mvn/wrapper/maven-wrapper.jar
+*.class
+hs_err_pid*
+replay_pid*
+
+# ===== Frontend =====
+node_modules/
+frontend/dist/
+frontend/coverage/
+.eslintcache
+
+# ===== IDE / OS =====
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.DS_Store
+Thumbs.db
+*.log
+*.swp
+~$*
