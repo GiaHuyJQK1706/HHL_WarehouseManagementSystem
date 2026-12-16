@@ -1,0 +1,22 @@
+# Profile test: dùng cho IT (Testcontainers postgres:18 + GreenMail).
+# Datasource do @ServiceConnection cấp; tắt scheduler để gọi batch trực tiếp (Test Plan 3.3.4).
+app:
+  public-url: http://localhost:5173
+  jwt:
+    secret: test-only-secret-0123456789abcdef0123456789
+
+spring:
+  mail:
+    host: localhost
+    port: 3025                    # GreenMail
+
+wms:
+  batch:
+    dispatch:
+      enabled: false
+    return:
+      enabled: false
+
+logging:
+  level:
+    com.hhl.wms: DEBUG
