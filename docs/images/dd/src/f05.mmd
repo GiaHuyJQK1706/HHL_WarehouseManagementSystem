@@ -1,0 +1,33 @@
+sequenceDiagram
+    autonumber
+    participant T as Trigger (BATCH-01 cron 0 */20 * * * * / nút DLG-01)
+    participant S as DispatchService
+    participant L as BatchLogService (REQUIRES_NEW)
+    participant DB as PostgreSQL
+    T->>S: run(triggerType, performer = system | username)
+    Note over S,DB: BEGIN T1
+    S->>DB: SELECT pg_try_advisory_xact_lock('WMS_DISPATCH')
+    alt false (lượt khác đang chạy)
+        S->>L: ghi batch_log SKIPPED
+        S-->>T: Batch: bỏ qua · Nút: 409 "Đang có lượt điều phối khác chạy, vui lòng thử lại sau."
+    else true
+        S->>L: ghi batch_log RUNNING
+        S->>DB: SELECT ≤ 100 đơn status 0 ORDER BY created_at FOR UPDATE SKIP LOCKED
+        S->>DB: SELECT 20 kho (available)
+        loop từng đơn (cũ nhất trước)
+            S->>S: Lọc kho free > 0, chọn Haversine nhỏ nhất (hòa → mã kho nhỏ)
+            alt Có kho
+                S->>DB: UPDATE orders status 1, warehouse_id, stored_at = runAt
+                S->>DB: INSERT order_history (status 1, kho, performer)
+                S->>S: free[kho] -= 1, n[kho] += 1
+            else Hết kho
+                S->>S: skipped += 1 (đơn giữ status 0)
+            end
+        end
+        loop từng kho có n > 0 (theo id)
+            S->>DB: SELECT … FOR UPDATE → UPDATE available = available − n
+        end
+        Note over S,DB: COMMIT T1 (nhả advisory lock)
+        S->>L: batch_log SUCCESS (total, assigned, skipped)
+        S-->>T: DispatchResult
+    end

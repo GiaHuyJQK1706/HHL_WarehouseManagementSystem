@@ -1,0 +1,25 @@
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant FE as FE (SCR-03)
+    participant C as OrderController
+    participant S as OrderService
+    participant G as OrderCodeGenerator
+    participant H as OrderHistoryWriter
+    participant DB as PostgreSQL
+    U->>FE: Nhập NCC, BNH → Lưu
+    FE->>FE: Validate form (C-01)
+    FE->>C: POST /api/orders
+    C->>C: Bean Validation → lỗi: 400 + errors[]
+    C->>S: create(req, username)
+    Note over S,DB: BEGIN (1 transaction)
+    S->>G: next(today VN)
+    G->>DB: INSERT order_sequence … ON CONFLICT DO UPDATE +1 RETURNING last_value
+    G-->>S: DH-yyMMdd-XXXXX (vượt 99999 → SYSS-0010)
+    S->>DB: INSERT orders (status 0, created_at = thời điểm nhận request)
+    S->>H: write(order, status 0, kho NULL, username)
+    H->>DB: INSERT order_history
+    Note over S,DB: COMMIT
+    S-->>C: CreateOrderResponse
+    C-->>FE: 201 SYSS-0001
+    FE-->>U: Toast mã đơn → SCR-02

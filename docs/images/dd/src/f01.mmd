@@ -1,0 +1,26 @@
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant FE as FE (SCR-01)
+    participant C as AuthController
+    participant S as AuthService
+    participant DB as PostgreSQL
+    U->>FE: Nhập username, mật khẩu, mã kho → Đăng nhập
+    FE->>FE: Validate bắt buộc / độ dài (SYSS-0011, 0003)
+    FE->>C: POST /api/auth/login
+    C->>S: login(req) (Bean Validation)
+    S->>DB: SELECT users WHERE username = ?
+    alt Không có user
+        S-->>C: BusinessException SYSS-2000 (401)
+    else Có user
+        S->>S: BCrypt.matches(password, hash)
+        S->>DB: SELECT kho của user (user_warehouse ⨝ warehouse)
+        alt Sai mật khẩu hoặc mã kho không thuộc user
+            S-->>C: BusinessException SYSS-2001 (401)
+        else Hợp lệ
+            S->>S: Ký JWT {sub, uid, wh, exp = 8h}
+            S-->>C: LoginResponse
+        end
+    end
+    C-->>FE: JSON chuẩn
+    FE->>FE: Lưu token (Pinia + sessionStorage) → /orders hoặc ?redirect

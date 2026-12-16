@@ -1,0 +1,30 @@
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant FE as FE (POP-01)
+    participant C as ImportController
+    participant S as ImportService
+    participant X as ExcelReader/Writer (POI)
+    participant DB as PostgreSQL
+    U->>FE: Chọn file → Import
+    FE->>C: POST /api/orders/import (multipart)
+    C->>C: Không có file → 400 SYSS-0011 · > 5 MB → 413 SYSS-0010
+    C->>S: importOrders(file, username)
+    S->>X: Đọc workbook, kiểm tra dòng tiêu đề, đếm dòng
+    X-->>S: rows (sai mẫu → SYSS-0012 · > 1000 dòng → SYSS-0010)
+    S->>S: Validate TẤT CẢ dòng (cùng validator với F-03)
+    alt Có ≥ 1 dòng lỗi
+        S->>X: Ghi file lỗi + cột "Thông tin lỗi"
+        X-->>S: INB_ImportError_yyyyMMdd.xlsx
+        S-->>C: ImportFailed(file)
+        C-->>FE: 422 + file (X-Error-Rows)
+        FE-->>U: Alert + tự tải file lỗi
+    else Tất cả hợp lệ
+        Note over S,DB: BEGIN (1 transaction)
+        S->>DB: order_sequence += N RETURNING last_value (giữ N số liên tiếp)
+        S->>DB: INSERT orders × N (JDBC batch)
+        S->>DB: INSERT order_history × N (INSERT … SELECT)
+        Note over S,DB: COMMIT (lỗi bất kỳ → ROLLBACK toàn bộ)
+        S-->>C: ImportResult
+        C-->>FE: 200 SYSS-0001
+    end
