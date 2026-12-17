@@ -20,13 +20,13 @@ import org.springframework.security.web.SecurityFilterChain;
 /**
  * Khung Security (thiết kế 2.11.4): stateless JWT HS256 qua OAuth2 Resource Server.
  *
- * <p>Bước 5 (Coding) bổ sung: CurrentUserConverter, JsonAuthEntryPoint, validator claim sub/uid/wh.
+ * <p>Bước 5 (Coding) bổ sung: CurrentUserConverter, validator claim sub/uid/wh.
  */
 @Configuration
 public class SecurityConfig {
 
     @Bean
-    SecurityFilterChain api(HttpSecurity http) throws Exception {
+    SecurityFilterChain api(HttpSecurity http, JsonAuthEntryPoint entryPoint) throws Exception {
         return http.csrf(c -> c.disable())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a ->
@@ -36,7 +36,8 @@ public class SecurityConfig {
                                 .permitAll()
                                 .anyRequest()
                                 .authenticated())
-                .oauth2ResourceServer(o -> o.jwt(j -> {}))
+                .oauth2ResourceServer(o -> o.jwt(j -> {}).authenticationEntryPoint(entryPoint))
+                .exceptionHandling(e -> e.authenticationEntryPoint(entryPoint))
                 .build();
     }
 

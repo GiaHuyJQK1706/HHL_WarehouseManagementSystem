@@ -30,6 +30,8 @@ class HealthEndpointIT {
 
     @Test
     void apiRequiresToken() throws Exception {
-        mvc.perform(get("/api/orders")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/orders"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("SYSS-0002"));
     }
 }
