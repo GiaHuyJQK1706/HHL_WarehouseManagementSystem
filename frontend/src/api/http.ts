@@ -3,13 +3,7 @@ import axios from 'axios'
 import router from '@/router'
 import { useAuthStore } from '@/stores/auth'
 
-/** Response chuẩn của BE (AD-02 / A-03). */
-export interface ApiResponse<T> {
-  code: string
-  message: string
-  data: T | null
-  errors?: { field: string; code: string; message: string }[]
-}
+export type { ApiResponse } from './types'
 
 const http = axios.create({ baseURL: '/api', timeout: 30_000 })
 
