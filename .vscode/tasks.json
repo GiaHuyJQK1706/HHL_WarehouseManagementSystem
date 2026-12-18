@@ -1,0 +1,57 @@
+{
+  // Terminal > Run Task... (hoặc Ctrl+Shift+P > Tasks: Run Task)
+  "version": "2.0.0",
+  "windows": {
+    "options": { "shell": { "executable": "powershell.exe", "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command"] } }
+  },
+  "tasks": [
+    { "label": "WMS: doctor (kiểm tra môi trường)", "type": "shell", "command": ".\\scripts\\wms.ps1 doctor", "problemMatcher": [] },
+    { "label": "WMS: Docker up (DB + Mailpit)", "type": "shell", "command": ".\\scripts\\wms.ps1 up", "problemMatcher": [] },
+    { "label": "WMS: Docker down", "type": "shell", "command": ".\\scripts\\wms.ps1 down", "problemMatcher": [] },
+    { "label": "WMS: DB smoke", "type": "shell", "command": ".\\scripts\\wms.ps1 smoke", "problemMatcher": [] },
+    { "label": "WMS: gửi mail thử", "type": "shell", "command": ".\\scripts\\wms.ps1 mail", "problemMatcher": [] },
+    {
+      "label": "WMS: Backend run (dev)",
+      "type": "shell",
+      "command": ".\\mvnw.cmd spring-boot:run",
+      "options": { "cwd": "${workspaceFolder}/backend" },
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "WMS: Frontend dev",
+      "type": "shell",
+      "command": "npm run dev",
+      "options": { "cwd": "${workspaceFolder}/frontend" },
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "WMS: Start all (Docker + BE + FE)",
+      "dependsOrder": "sequence",
+      "dependsOn": ["WMS: Docker up (DB + Mailpit)", "WMS: Start app"],
+      "problemMatcher": []
+    },
+    {
+      "label": "WMS: Start app",
+      "dependsOn": ["WMS: Backend run (dev)", "WMS: Frontend dev"],
+      "problemMatcher": []
+    },
+    {
+      "label": "WMS: Backend verify (UT + IT)",
+      "type": "shell",
+      "command": ".\\mvnw.cmd verify",
+      "options": { "cwd": "${workspaceFolder}/backend" },
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "WMS: Frontend check (lint, format, test)",
+      "type": "shell",
+      "command": "npm run lint:check; if ($?) { npm run format:check }; if ($?) { npm run test:unit }",
+      "options": { "cwd": "${workspaceFolder}/frontend" },
+      "group": "test",
+      "problemMatcher": []
+    }
+  ]
+}

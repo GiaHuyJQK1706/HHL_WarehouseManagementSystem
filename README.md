@@ -11,6 +11,7 @@ Hệ thống quản lý đa kho cơ bản xây dựng theo SRS: nhận đơn (t�
 - [Cấu trúc thư mục](#cấu-trúc-thư-mục)
 - [Yêu cầu cài đặt](#yêu-cầu-cài-đặt)
 - [Thiết lập Windows (làm 1 lần)](#thiết-lập-windows-làm-1-lần)
+- [Docker Desktop: script và task VS Code](#docker-desktop-script-và-task-vs-code)
 - [Chạy dự án (dev)](#chạy-dự-án-dev)
 - [Cấu hình và biến môi trường](#cấu-hình-và-biến-môi-trường)
 - [Dữ liệu khởi tạo](#dữ-liệu-khởi-tạo)
@@ -123,6 +124,26 @@ Maven không cần cài, dùng Maven Wrapper `.\mvnw.cmd`. Sau khi cài xong m�
 6. **Cổng 5432 bị trùng** (đã cài PostgreSQL bản Windows): đặt `DB_PORT=5433` trong `.env`, rồi trước khi chạy BE: `$env:DB_URL="jdbc:postgresql://localhost:5433/wms"`.
 7. (Tùy chọn) Giới hạn RAM cho WSL 2 trong `%UserProfile%\.wslconfig`: `[wsl2]` → `memory=8GB`. Postgres + Mailpit + Testcontainers dùng không quá 2–3 GB; phần còn lại để JVM, Node và VS Code chạy trên Windows.
 
+## Docker Desktop: script và task VS Code
+
+`scripts\wms.ps1` gom các thao tác hay dùng với Docker Desktop, chạy được trên Windows PowerShell 5.1 và PowerShell 7:
+
+| Lệnh | Việc làm |
+|---|---|
+| `.\scripts\wms.ps1 doctor` | Kiểm tra JDK 21, `JAVA_HOME`, Node, Git (`autocrlf`), Python, Docker Desktop đang ở **Linux containers**, cổng 5432/1025/8025/8080/5173 |
+| `.\scripts\wms.ps1 up` | Tự mở Docker Desktop nếu chưa chạy, tạo `.env` nếu thiếu, bật `wms-db` + `mailpit`, đợi `healthy` |
+| `.\scripts\wms.ps1 down` / `reset` | Dừng (giữ dữ liệu) / xóa volume DB rồi bật lại (hỏi xác nhận) |
+| `.\scripts\wms.ps1 status` / `logs [service]` | Trạng thái, log container |
+| `.\scripts\wms.ps1 smoke` / `capacity` / `psql` | Kiểm tra seed, đối soát sức chứa, mở psql |
+| `.\scripts\wms.ps1 mail` | Gửi 2 mail mẫu và mở Mailpit |
+| `.\scripts\wms.ps1 full` / `full-down` | Build + chạy / dừng đủ 4 service |
+
+Bị chặn chạy script thì dùng `powershell -ExecutionPolicy Bypass -File .\scripts\wms.ps1 up`, hoặc đặt `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` một lần.
+
+**Task VS Code** (`.vscode/tasks.json`, mở bằng *Terminal → Run Task…*): `WMS: Start all (Docker + BE + FE)` bật Docker, BE và FE trong 3 terminal; ngoài ra có doctor, Docker up/down, DB smoke, gửi mail thử, Backend verify, Frontend check.
+
+Gợi ý cấu hình Docker Desktop cho dự án: *Settings → General* bật *Use the WSL 2 based engine* và *Start Docker Desktop when you sign in*; dùng **Linux containers** (mặc định). Dữ liệu DB nằm ở volume `wms_wms-db-data`, xem/xóa được trong tab *Volumes* của Docker Desktop; các container nằm trong nhóm `wms` ở tab *Containers*.
+
 ## Chạy dự án (dev)
 
 Mọi lệnh dưới đây gõ trong **terminal PowerShell của VS Code** (Ctrl + `), tại thư mục gốc repo.
@@ -138,9 +159,11 @@ Copy-Item .env.example .env            # không commit .env
 **2. Bật DB và Mailpit** (Docker Desktop phải đang chạy)
 
 ```powershell
-docker compose up -d
-docker compose ps                      # wms-db và wms-mailpit phải "healthy"
+.\scripts\wms.ps1 doctor                # lần đầu: kiểm tra môi trường
+.\scripts\wms.ps1 up                    # tự mở Docker Desktop, bật DB + Mailpit, đợi healthy
 ```
+
+Tương đương lệnh gốc: `docker compose up -d` rồi `docker compose ps`.
 
 **3. Chạy Backend** (cổng 8080, Flyway tự tạo bảng và nạp dữ liệu lần đầu)
 
@@ -273,6 +296,7 @@ Không sửa file migration đã chạy; đổi schema thì thêm `V4__mo_ta.sql
 | BE báo `Connection refused` tới 5432 | DB chưa chạy: `docker compose ps`, đợi trạng thái `healthy` |
 | BE báo `app.jwt.secret must not be blank` | Đang chạy profile khác `dev` mà chưa đặt `JWT_SECRET` |
 | `Validate failed: Migrations have failed validation` | File migration đã chạy bị sửa. Hoàn tác file đó, hoặc với DB local: `docker compose down -v` rồi chạy lại |
+| `Docker đang ở chế độ 'windows' containers` | Chuột phải biểu tượng Docker Desktop ở khay hệ thống → *Switch to Linux containers* |
 | `.\mvnw.cmd verify` lỗi `Could not find a valid Docker environment` | Docker Desktop chưa chạy hoặc chưa bật WSL 2 engine. Mở Docker Desktop, đợi biểu tượng báo *running* |
 | `mvnw.cmd`: `JAVA_HOME not found in your environment` | Đặt `JAVA_HOME` (mục Thiết lập Windows, bước 1) rồi mở lại VS Code |
 | `npm : File ... npm.ps1 cannot be loaded because running scripts is disabled` | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
