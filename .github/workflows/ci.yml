@@ -38,3 +38,41 @@ jobs:
       - run: npm run format:check
       - run: npm run test:unit
       - run: npm run build
+
+  # Kiểm tra lệnh dev trên Windows + PowerShell (máy dev chuẩn của dự án).
+  # Runner Windows không chạy được Linux container nên chỉ chạy UT (không chạy IT Testcontainers).
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Backend (spotless + UT)
+        working-directory: backend
+        run: .\mvnw.cmd -B test
+      - name: Frontend install
+        working-directory: frontend
+        run: npm ci
+      - name: Frontend lint
+        working-directory: frontend
+        run: npm run lint:check
+      - name: Frontend format
+        working-directory: frontend
+        run: npm run format:check
+      - name: Frontend unit test
+        working-directory: frontend
+        run: npm run test:unit
+      - name: Frontend build
+        working-directory: frontend
+        run: npm run build
