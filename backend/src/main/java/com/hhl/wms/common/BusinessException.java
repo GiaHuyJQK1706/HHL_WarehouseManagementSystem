@@ -27,6 +27,16 @@ public class BusinessException extends RuntimeException {
                 ErrorCode.SYSS_0010, HttpStatus.BAD_REQUEST, ErrorCode.SYSS_0010.format(limit));
     }
 
+    /** 404 SYSS-1100: mã đơn sai định dạng hoặc không có trong DB (API-06, API-07, API-11). */
+    public static BusinessException orderNotFound() {
+        return new BusinessException(ErrorCode.SYSS_1100, HttpStatus.NOT_FOUND);
+    }
+
+    /** 409 SYSS-1101: trạng thái đơn không cho phép thao tác (FR-08). */
+    public static BusinessException invalidOrderStatus() {
+        return new BusinessException(ErrorCode.SYSS_1101, HttpStatus.CONFLICT);
+    }
+
     public ErrorCode getErrorCode() {
         return errorCode;
     }
