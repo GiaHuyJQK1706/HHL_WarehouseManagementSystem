@@ -58,6 +58,11 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - name: Dev script parses (PowerShell 7)
+        run: .\scripts\wms.ps1 help
+      - name: Dev script parses (Windows PowerShell 5.1)
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\wms.ps1 help
       - name: Backend (spotless + UT)
         working-directory: backend
         run: .\mvnw.cmd -B test
