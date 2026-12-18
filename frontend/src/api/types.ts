@@ -37,3 +37,20 @@ export interface FailReason {
   code: string
   name: string
 }
+
+/** API-01 request. */
+export interface LoginRequest {
+  username: string
+  password: string
+  warehouseCode: string
+}
+
+/** API-01 response `data`. */
+export interface LoginResponse {
+  accessToken: string
+  tokenType: 'Bearer'
+  expiresIn: number
+  user: { username: string; fullName: string }
+  warehouse: { code: string; name: string }
+  managedWarehouseCodes: string[]
+}

@@ -6,7 +6,9 @@ const STORAGE_KEY = 'wms.auth'
 export interface AuthSession {
   accessToken: string
   username: string
+  fullName?: string
   warehouseCode: string
+  warehouseName?: string
   managedWarehouseCodes: string[]
 }
 
