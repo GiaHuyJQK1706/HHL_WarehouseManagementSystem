@@ -43,8 +43,8 @@ frontend/coverage/
 .idea/
 *.iml
 .vscode/*
-!.vscode/extensions.json
-!.vscode/settings.json
+!/.vscode/extensions.json
+!/.vscode/settings.json
 .DS_Store
 Thumbs.db
 *.log

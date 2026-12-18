@@ -10,8 +10,8 @@ Hệ thống quản lý đa kho cơ bản xây dựng theo SRS: nhận đơn (t�
 - [Kiến trúc và công nghệ](#kiến-trúc-và-công-nghệ)
 - [Cấu trúc thư mục](#cấu-trúc-thư-mục)
 - [Yêu cầu cài đặt](#yêu-cầu-cài-đặt)
+- [Thiết lập Windows (làm 1 lần)](#thiết-lập-windows-làm-1-lần)
 - [Chạy dự án (dev)](#chạy-dự-án-dev)
-- [Máy Windows 11 + WSL 2](#máy-windows-11--wsl-2)
 - [Cấu hình và biến môi trường](#cấu-hình-và-biến-môi-trường)
 - [Dữ liệu khởi tạo](#dữ-liệu-khởi-tạo)
 - [API](#api)
@@ -88,57 +88,87 @@ SPA Vue gọi REST API Spring Boot; Backend là một khối (modular monolith) 
 
 ## Yêu cầu cài đặt
 
-| Công cụ | Phiên bản | Kiểm tra |
-|---|---|---|
-| JDK | 21 | `java -version` |
-| Node.js | 22.18+ hoặc 24.12+ | `node -v` |
-| Docker + Docker Compose v2 | mới nhất | `docker compose version` |
-| Git | bất kỳ | `git --version` |
-| Python 3 (tùy chọn, gửi mail thử) | 3.9+ | `python3 --version` |
+Môi trường chuẩn của dự án: **Windows 11, code bằng VS Code, chạy lệnh trong terminal PowerShell của VS Code**. JDK, Node, Git, Python cài trực tiếp trên Windows; chỉ Docker chạy qua WSL 2 (Docker Desktop, backend WSL 2). macOS/Linux dùng cùng lệnh, chỉ thay `.\mvnw.cmd` bằng `./mvnw`.
 
-Maven không cần cài, dùng `./mvnw`.
+| Công cụ (cài trên Windows) | Phiên bản | Cách cài gợi ý | Kiểm tra trong PowerShell |
+|---|---|---|---|
+| JDK (Temurin) | 21 | `winget install EclipseAdoptium.Temurin.21.JDK` | `java -version` |
+| Node.js LTS | 22.18+ hoặc 24.12+ | `winget install OpenJS.NodeJS.LTS` | `node -v` |
+| Git for Windows | mới nhất | `winget install Git.Git` | `git --version` |
+| Docker Desktop (WSL 2 backend) | mới nhất | `winget install Docker.DockerDesktop` | `docker compose version` |
+| Python 3 (tùy chọn, gửi mail thử) | 3.9+ | `winget install Python.Python.3.13` | `py --version` |
+| VS Code | mới nhất | `winget install Microsoft.VisualStudioCode` | mở repo, cài các extension được gợi ý |
+
+Maven không cần cài, dùng Maven Wrapper `.\mvnw.cmd`. Sau khi cài xong mở lại VS Code để nhận PATH mới.
+
+## Thiết lập Windows (làm 1 lần)
+
+1. **JAVA_HOME**: `mvnw.cmd` cần biến này. Bộ cài Temurin có tùy chọn *Set JAVA_HOME*; hoặc tự đặt:
+   ```powershell
+   [Environment]::SetEnvironmentVariable("JAVA_HOME", "C:\Program Files\Eclipse Adoptium\jdk-21.x.x-hotspot", "User")
+   ```
+   (sửa đúng thư mục đã cài, rồi mở lại VS Code). Kiểm tra: `echo $env:JAVA_HOME`.
+2. **Cho phép PowerShell chạy `npm`, `npx`** (nếu báo *running scripts is disabled on this system*):
+   ```powershell
+   Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+   ```
+3. **Docker Desktop**: Settings → General → bật *Use the WSL 2 based engine*. Lệnh `docker` gõ trong PowerShell sẽ dùng engine chạy trên WSL 2; cổng container (5432, 1025, 8025) tự mở trên `localhost` của Windows. Testcontainers (`.\mvnw.cmd verify`) cũng tự tìm thấy Docker Desktop, không cần cấu hình thêm.
+   - Nếu dùng Docker Engine cài thẳng trong Ubuntu WSL (không có Docker Desktop): `docker compose up -d` phải gõ trong WSL, BE/FE trên Windows vẫn kết nối `localhost:5432` bình thường. Riêng IT cần Docker API từ Windows: mở daemon ở `tcp://127.0.0.1:2375` trong WSL và đặt `$env:DOCKER_HOST="tcp://localhost:2375"` trước khi chạy `verify`. Cách này phức tạp hơn nên khuyên dùng Docker Desktop.
+4. **Git và line ending**: repo ép LF qua `.gitattributes`, nên đặt:
+   ```powershell
+   git config --global core.autocrlf false
+   ```
+   `.vscode/settings.json` của repo đã đặt `files.eol = \n` để file mới tạo trong VS Code cũng là LF (Spotless và Prettier báo lỗi nếu gặp CRLF).
+5. **VS Code**: mở thư mục gốc repo (không mở riêng `backend/` hay `frontend/`), cài các extension VS Code gợi ý (`.vscode/extensions.json`): Java Pack, Spring Boot Pack, Vue (Volar), ESLint, Prettier, EditorConfig, Docker.
+6. **Cổng 5432 bị trùng** (đã cài PostgreSQL bản Windows): đặt `DB_PORT=5433` trong `.env`, rồi trước khi chạy BE: `$env:DB_URL="jdbc:postgresql://localhost:5433/wms"`.
+7. (Tùy chọn) Giới hạn RAM cho WSL 2 trong `%UserProfile%\.wslconfig`: `[wsl2]` → `memory=8GB`. Postgres + Mailpit + Testcontainers dùng không quá 2–3 GB; phần còn lại để JVM, Node và VS Code chạy trên Windows.
 
 ## Chạy dự án (dev)
 
+Mọi lệnh dưới đây gõ trong **terminal PowerShell của VS Code** (Ctrl + `), tại thư mục gốc repo.
+
 **1. Lấy mã nguồn và tạo file môi trường**
 
-```bash
+```powershell
 git clone https://github.com/GiaHuyJQK1706/HHL_WarehouseManagementSystem.git
 cd HHL_WarehouseManagementSystem
-cp .env.example .env            # không commit .env
+Copy-Item .env.example .env            # không commit .env
 ```
 
-**2. Bật DB và Mailpit**
+**2. Bật DB và Mailpit** (Docker Desktop phải đang chạy)
 
-```bash
+```powershell
 docker compose up -d
-docker compose ps               # wms-db và wms-mailpit phải "healthy"
+docker compose ps                      # wms-db và wms-mailpit phải "healthy"
 ```
 
 **3. Chạy Backend** (cổng 8080, Flyway tự tạo bảng và nạp dữ liệu lần đầu)
 
-```bash
+```powershell
 cd backend
-./mvnw spring-boot:run          # profile mặc định: dev
+.\mvnw.cmd spring-boot:run             # profile mặc định: dev
 ```
 
-Không muốn dùng docker compose: `./mvnw spring-boot:test-run` tự bật Postgres tạm bằng Testcontainers.
+Không muốn dùng docker compose: `.\mvnw.cmd spring-boot:test-run` tự bật Postgres tạm bằng Testcontainers.
 
-**4. Chạy Frontend** (terminal khác, cổng 5173, `/api` được proxy sang 8080)
+**4. Chạy Frontend** (mở terminal thứ 2 bằng nút `+`, cổng 5173, `/api` được proxy sang 8080)
 
-```bash
+```powershell
 cd frontend
 npm ci
 npm run dev
 ```
 
-**5. Kiểm tra**
+**5. Kiểm tra** (terminal thứ 3, tại thư mục gốc)
 
-```bash
-curl localhost:8080/actuator/health                                 # {"status":"UP"}
-docker exec -i wms-db psql -U wms -d wms < scripts/db-smoke.sql    # 20 | 5950 | 5 | 4 | 30 | 3
-python3 scripts/send-test-mail.py                                   # 2 mail hoàn hàng mẫu
+```powershell
+curl.exe http://localhost:8080/actuator/health                    # {"status":"UP"} (gõ curl.exe, không gõ curl)
+docker exec wms-db psql -U wms -d wms -f /scripts/db-smoke.sql     # 20 | 5950 | 5 | 4 | 30 | 3
+docker exec wms-db psql -U wms -d wms -f /ops/check_capacity.sql   # 0 rows = sức chứa khớp
+py scripts\send-test-mail.py                                       # 2 mail hoàn hàng mẫu
 ```
+
+Thư mục `scripts/` và `docs/db/ops/` được gắn vào container `wms-db` (`/scripts`, `/ops`), nên không cần toán tử `<` (PowerShell không hỗ trợ).
 
 | Địa chỉ | Nội dung |
 |---|---|
@@ -149,23 +179,12 @@ python3 scripts/send-test-mail.py                                   # 2 mail ho�
 
 **Chạy cả 4 service bằng Docker** (giống môi trường IT/E2E):
 
-```bash
+```powershell
 docker compose --profile full up -d --build    # FE ở http://localhost:8081
 docker compose --profile full down             # dừng; thêm -v để xóa dữ liệu DB
 ```
 
-## Máy Windows 11 + WSL 2
-
-Chạy toàn bộ trong WSL 2 (Ubuntu), không chạy từ PowerShell/CMD:
-
-1. **Clone vào ổ của WSL** (`~/projects/...`), không clone vào `/mnt/c/...`: ổ Windows qua WSL chậm hơn nhiều lần và Vite không nhận được thay đổi file (hot reload).
-2. **Docker**: Docker Desktop bật *Settings → Resources → WSL integration* cho distro Ubuntu (hoặc Docker Engine cài thẳng trong WSL). Kiểm tra: `docker run --rm hello-world` chạy được trong terminal WSL. Testcontainers (`./mvnw verify`) dùng chung Docker này.
-3. **Công cụ cài trong WSL**: JDK 21 (`sudo apt install openjdk-21-jdk`), Node 22 LTS (qua `nvm`), Python 3 có sẵn. Không dùng JDK/Node bản Windows cho repo này.
-4. **IDE**: VS Code mở bằng extension *WSL* (`code .` trong WSL); IntelliJ mở project qua `\\wsl$\Ubuntu\...` và chọn JDK trong WSL.
-5. **Trình duyệt Windows** mở thẳng `http://localhost:5173`, `:8080`, `:8025` (WSL 2 tự chuyển cổng localhost).
-6. **Trùng cổng 5432**: nếu Windows đã cài PostgreSQL, đặt `DB_PORT=5433` trong `.env` và chạy BE với `DB_URL=jdbc:postgresql://localhost:5433/wms ./mvnw spring-boot:run`.
-7. **Line ending**: `.gitattributes` đã ép LF; nên đặt thêm `git config --global core.autocrlf input` trong WSL. File CRLF sẽ làm `spotless:check` báo lỗi.
-8. (Tùy chọn) Giới hạn RAM cho WSL trong `%UserProfile%\.wslconfig`: `[wsl2]` → `memory=12GB`, đủ cho Postgres, BE, FE, IDE và Testcontainers.
+**Debug trong VS Code**: mở `WmsApplication.java` → *Run | Debug* phía trên `main`, hoặc tab Spring Boot Dashboard. Biến môi trường (nếu cần) đặt trong PowerShell trước khi chạy, ví dụ `$env:JWT_SECRET="..."`.
 
 ## Cấu hình và biến môi trường
 
@@ -174,10 +193,10 @@ Chạy toàn bộ trong WSL 2 (Ubuntu), không chạy từ PowerShell/CMD:
 | Profile | Dùng khi | Ghi chú |
 |---|---|---|
 | `dev` (mặc định) | Chạy trên máy dev | DB + Mailpit từ docker compose; ghi đè cá nhân bằng `backend/application-local.yml` (không commit) |
-| `test` | Integration test (`./mvnw verify`) | Testcontainers `postgres:18`, GreenMail, tắt 2 batch |
+| `test` | Integration test (`.\mvnw.cmd verify`) | Testcontainers `postgres:18`, GreenMail, tắt 2 batch |
 | `prod` | Môi trường đích | Bắt buộc đặt biến môi trường bên dưới; cấu hình sai thì BE dừng ngay khi khởi động |
 
-Chọn profile: `SPRING_PROFILES_ACTIVE=prod` hoặc `./mvnw spring-boot:run -Dspring-boot.run.profiles=prod`.
+Chọn profile trong PowerShell: `$env:SPRING_PROFILES_ACTIVE="prod"` rồi chạy BE, hoặc `.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=prod"`. Tham số `-D...` phải đặt trong dấu nháy kép, nếu không PowerShell tách sai ở dấu chấm.
 
 ### Biến môi trường
 
@@ -214,7 +233,7 @@ Flyway nạp khi BE khởi động lần đầu: 20 kho (tổng sức chứa 5.9
 | `user02` | `User@123` | K-TD, K-LD, K-KG, K-HVT, K-YX |
 | `user03` | `User@123` | K-YL |
 
-Không sửa file migration đã chạy; đổi schema thì thêm `V4__mo_ta.sql`. Xóa sạch DB local để nạp lại: `docker compose down -v && docker compose up -d`.
+Không sửa file migration đã chạy; đổi schema thì thêm `V4__mo_ta.sql`. Xóa sạch DB local để nạp lại: `docker compose down -v; docker compose up -d`.
 
 ## API
 
@@ -235,15 +254,16 @@ Không sửa file migration đã chạy; đổi schema thì thêm `V4__mo_ta.sql
 
 | Việc | Backend (`backend/`) | Frontend (`frontend/`) |
 |---|---|---|
-| Unit test | `./mvnw test` | `npm run test:unit` |
-| UT + IT + coverage | `./mvnw verify` (cần Docker) | `npm run test:coverage` |
-| Kiểm tra format/lint | `./mvnw spotless:check` | `npm run lint:check && npm run format:check` |
-| Tự sửa format/lint | `./mvnw spotless:apply` | `npm run lint && npm run format` |
-| Build | `./mvnw package` → `target/wms-backend-*.jar` | `npm run build` → `dist/` |
+| Unit test | `.\mvnw.cmd test` | `npm run test:unit` |
+| UT + IT + coverage | `.\mvnw.cmd verify` (cần Docker Desktop đang chạy) | `npm run test:coverage` |
+| Kiểm tra format/lint | `.\mvnw.cmd spotless:check` | `npm run lint:check; npm run format:check` |
+| Tự sửa format/lint | `.\mvnw.cmd spotless:apply` | `npm run lint; npm run format` |
+| Build | `.\mvnw.cmd package` → `target/wms-backend-*.jar` | `npm run build` → `dist/` |
 
 - Báo cáo coverage: `backend/target/site/jacoco/index.html`, `frontend/coverage/`.
-- `./mvnw verify` chạy `spotless:check` trước, code chưa format sẽ làm build lỗi: chạy `./mvnw spotless:apply` rồi commit lại.
-- CI (GitHub Actions, `.github/workflows/ci.yml`) chạy toàn bộ các bước trên cho mọi Pull Request và push vào `main`/`develop`.
+- `.\mvnw.cmd verify` chạy `spotless:check` trước, code chưa format sẽ làm build lỗi: chạy `.\mvnw.cmd spotless:apply` rồi commit lại.
+- Trên macOS/Linux thay `.\mvnw.cmd` bằng `./mvnw`.
+- CI (GitHub Actions, `.github/workflows/ci.yml`) chạy toàn bộ các bước trên trên Ubuntu, và thêm 1 job trên **Windows** (UT BE bằng `mvnw.cmd`, lint/test/build FE) để chắc chắn lệnh chạy được trong PowerShell.
 
 ## Xử lý sự cố thường gặp
 
@@ -253,11 +273,15 @@ Không sửa file migration đã chạy; đổi schema thì thêm `V4__mo_ta.sql
 | BE báo `Connection refused` tới 5432 | DB chưa chạy: `docker compose ps`, đợi trạng thái `healthy` |
 | BE báo `app.jwt.secret must not be blank` | Đang chạy profile khác `dev` mà chưa đặt `JWT_SECRET` |
 | `Validate failed: Migrations have failed validation` | File migration đã chạy bị sửa. Hoàn tác file đó, hoặc với DB local: `docker compose down -v` rồi chạy lại |
-| `./mvnw verify` lỗi `Could not find a valid Docker environment` | Testcontainers cần Docker đang chạy (trên WSL: bật WSL integration của Docker Desktop) |
-| `spotless:check` báo lỗi | Chạy `./mvnw spotless:apply`; nếu vẫn lỗi trên Windows, kiểm tra file bị chuyển sang CRLF |
-| `./mvnw: Permission denied` | `chmod +x backend/mvnw` |
+| `.\mvnw.cmd verify` lỗi `Could not find a valid Docker environment` | Docker Desktop chưa chạy hoặc chưa bật WSL 2 engine. Mở Docker Desktop, đợi biểu tượng báo *running* |
+| `mvnw.cmd`: `JAVA_HOME not found in your environment` | Đặt `JAVA_HOME` (mục Thiết lập Windows, bước 1) rồi mở lại VS Code |
+| `npm : File ... npm.ps1 cannot be loaded because running scripts is disabled` | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
+| `Unknown lifecycle phase ".run.profiles=prod"` | PowerShell tách tham số `-D`; đặt trong nháy kép: `"-Dspring-boot.run.profiles=prod"` |
+| `spotless:check` hoặc `format:check` báo lỗi ở mọi dòng | File bị đổi sang CRLF. `git config --global core.autocrlf false`, rồi `git rm -r --cached . ; git reset --hard` (lưu thay đổi chưa commit trước) |
+| `curl` trả về lỗi lạ trong PowerShell 5 | `curl` là alias của `Invoke-WebRequest`; dùng `curl.exe` |
 | FE gọi API bị 401 và quay về `/login` | Token hết hạn (8 giờ) hoặc `JWT_SECRET` đã đổi: đăng nhập lại |
 | Không thấy mail | Mở http://localhost:8025; kiểm tra BE dùng `MAIL_HOST=localhost`, `MAIL_PORT=1025` (hoặc `mailpit` khi chạy trong compose) |
+| `py` không có | Cài Python từ winget/python.org và tick *Add python.exe to PATH*; hoặc dùng `python` thay `py` |
 
 ## Tài liệu
 

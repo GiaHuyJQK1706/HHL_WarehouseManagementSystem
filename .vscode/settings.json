@@ -1,0 +1,35 @@
+{
+  // Repo dùng LF (.gitattributes); VS Code trên Windows tạo file mới cũng phải là LF
+  "files.eol": "\n",
+  "files.insertFinalNewline": true,
+  "files.trimTrailingWhitespace": true,
+
+  // Terminal mặc định: PowerShell
+  "terminal.integrated.defaultProfile.windows": "PowerShell",
+
+  // Java: định dạng do Spotless (google-java-format AOSP) quyết định -> không format khi lưu
+  "java.configuration.updateBuildConfiguration": "automatic",
+  "java.compile.nullAnalysis.mode": "disabled",
+  "[java]": {
+    "editor.formatOnSave": false,
+    "editor.tabSize": 4
+  },
+
+  // FE: Prettier + ESLint
+  "[typescript][vue][javascript][json][jsonc]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode",
+    "editor.formatOnSave": true
+  },
+  "editor.codeActionsOnSave": {
+    "source.fixAll.eslint": "explicit"
+  },
+  "eslint.workingDirectories": [{ "directory": "./frontend", "changeProcessCWD": true }],
+  "prettier.prettierPath": "./frontend/node_modules/prettier",
+
+  "explorer.fileNesting.enabled": true,
+  "explorer.fileNesting.patterns": {
+    "package.json": "package-lock.json, .prettier*, eslint*, .oxlint*",
+    "tsconfig.json": "tsconfig.*.json, env.d.ts",
+    "vite.config.*": "vitest.config.*"
+  }
+}

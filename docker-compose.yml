@@ -19,6 +19,8 @@ services:
       - "${DB_PORT:-5432}:5432"
     volumes:
       - wms-db-data:/var/lib/postgresql   # postgres 18+: dữ liệu ở /var/lib/postgresql/18/docker
+      - ./scripts:/scripts:ro              # chạy SQL kiểm tra bằng -f, dùng được cả PowerShell
+      - ./docs/db/ops:/ops:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s

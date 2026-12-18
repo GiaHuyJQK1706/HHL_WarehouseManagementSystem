@@ -5,7 +5,7 @@
 - [ ] feat  - [ ] fix  - [ ] refactor  - [ ] test  - [ ] docs  - [ ] chore/build/ci
 
 ## Checklist
-- [ ] Đã chạy `./mvnw verify` (BE) và `npm run lint:check && npm run format:check && npm run test:unit` (FE)
+- [ ] Đã chạy `.\mvnw.cmd verify` (BE) và `npm run lint:check; npm run format:check; npm run test:unit` (FE)
 - [ ] Có test cho logic mới / lỗi đã sửa
 - [ ] Không commit `.env`, `application-local.yml`, file dump `*.sql`/`*.db`, dữ liệu test lớn
 - [ ] Đổi schema bằng migration mới `V{n}__...sql` (không sửa file đã chạy)
