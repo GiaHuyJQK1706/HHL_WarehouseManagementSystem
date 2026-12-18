@@ -17,9 +17,11 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
-/** Test plan CM-04, CM-05, CM-07. */
+/** Test plan CM-04 → CM-07 và các lỗi input chuẩn của Spring MVC. */
 class GlobalExceptionHandlerTest {
 
     private MockMvc mvc;
@@ -61,6 +63,58 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.errors").doesNotExist());
     }
 
+    @Test
+    void cm06_uploadTooLargeReturns413WithLimit() throws Exception {
+        mvc.perform(get("/dummy/upload"))
+                .andExpect(status().isContentTooLarge())
+                .andExpect(jsonPath("$.code").value("SYSS-0010"))
+                .andExpect(jsonPath("$.message").value("Giá trị vượt quá quy định 5 MB"));
+    }
+
+    @Test
+    void missingParamIsRequiredError() throws Exception {
+        mvc.perform(get("/dummy/param"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("page"))
+                .andExpect(jsonPath("$.errors[0].code").value("SYSS-0011"));
+    }
+
+    @Test
+    void wrongParamTypeIsFormatError() throws Exception {
+        mvc.perform(get("/dummy/param").param("page", "abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("page"))
+                .andExpect(jsonPath("$.errors[0].code").value("SYSS-0005"));
+    }
+
+    @Test
+    void wrongJsonFieldTypeReportsThatField() throws Exception {
+        mvc.perform(
+                        post("/dummy/typed")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"size\":\"abc\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("SYSS-0002"))
+                .andExpect(jsonPath("$.errors[0].field").value("size"))
+                .andExpect(jsonPath("$.errors[0].code").value("SYSS-0005"));
+    }
+
+    @Test
+    void malformedJsonIsFormatError() throws Exception {
+        mvc.perform(post("/dummy").contentType(MediaType.APPLICATION_JSON).content("{oops"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("SYSS-0005"));
+    }
+
+    @Test
+    void springErrorKeepsItsStatus() throws Exception {
+        mvc.perform(get("/dummy"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.code").value("SYSS-0002"));
+    }
+
+    record TypedRequest(Integer size) {}
+
     record DummyRequest(
             @NotBlank(message = "SYSS-0011") String name,
             @Size(max = 11, message = "SYSS-0003") String phone) {}
@@ -76,6 +130,21 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/dummy/conflict")
         void conflict() {
             throw new BusinessException(ErrorCode.SYSS_1101, HttpStatus.CONFLICT);
+        }
+
+        @PostMapping("/dummy/typed")
+        ApiResponse<Void> typed(@RequestBody TypedRequest req) {
+            return ApiResponse.ok(null);
+        }
+
+        @GetMapping("/dummy/param")
+        ApiResponse<Integer> param(@RequestParam int page) {
+            return ApiResponse.ok(page);
+        }
+
+        @GetMapping("/dummy/upload")
+        void upload() {
+            throw new MaxUploadSizeExceededException(5 * 1024 * 1024);
         }
 
         @GetMapping("/dummy/boom")
