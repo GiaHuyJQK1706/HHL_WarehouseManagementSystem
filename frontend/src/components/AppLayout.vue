@@ -20,7 +20,10 @@ function logout() {
         <el-menu-item index="/orders">Đơn hàng</el-menu-item>
         <el-menu-item index="/reports">Báo cáo</el-menu-item>
       </el-menu>
-      <span>{{ auth.session?.username }} · {{ auth.session?.warehouseCode }}</span>
+      <span
+        >{{ auth.session?.fullName ?? auth.session?.username }} ·
+        {{ auth.session?.warehouseCode }}</span
+      >
       <el-button link @click="logout">Đăng xuất</el-button>
     </el-header>
     <el-main>
