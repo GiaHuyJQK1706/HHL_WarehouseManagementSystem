@@ -85,10 +85,17 @@ public class OrderCodeGenerator {
         return IntStream.rangeClosed(first, last).mapToObj(seq -> format(today, seq)).toList();
     }
 
-    /** {@code DH-} + yyMMdd + {@code -} + số thứ tự đệm 0 đủ 5 chữ số. */
+    /**
+     * {@code DH-} + yyMMdd + {@code -} + số thứ tự đệm 0 đủ 5 chữ số.
+     *
+     * <p>Số &gt; 99.999 → 400 SYSS-0010 "99999 đơn hàng/ngày" (CM-02); số &lt; 1 là lỗi lập trình.
+     */
     public static String format(LocalDate date, int seq) {
-        if (seq < 1 || seq > MAX_PER_DAY) {
-            throw new IllegalArgumentException("Order sequence out of range 1..99999: " + seq);
+        if (seq > MAX_PER_DAY) {
+            throw BusinessException.limitExceeded(LIMIT_TEXT);
+        }
+        if (seq < 1) {
+            throw new IllegalArgumentException("Order sequence must be >= 1: " + seq);
         }
         return "DH-%s-%05d".formatted(date.format(DATE), seq);
     }

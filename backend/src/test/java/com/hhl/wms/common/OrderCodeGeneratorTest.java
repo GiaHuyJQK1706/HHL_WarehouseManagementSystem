@@ -17,7 +17,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * Test plan CM-02, CM-03 + ánh xạ lỗi vượt 99.999 đơn/ngày. Đồng thời thật ở OrderCodeGeneratorIT.
+ * Test plan CM-01, CM-02 + ánh xạ lỗi vượt 99.999 đơn/ngày. Đồng thời thật ở OrderCodeGeneratorIT.
  */
 class OrderCodeGeneratorTest {
 
@@ -27,15 +27,22 @@ class OrderCodeGeneratorTest {
     private final OrderCodeGenerator generator = new OrderCodeGenerator(jdbc);
 
     @Test
-    void cm02_formatsDateAndZeroPaddedSequence() {
+    void cm01_formatsDateAndZeroPaddedSequence() {
         assertThat(OrderCodeGenerator.format(DAY, 1)).isEqualTo("DH-261207-00001");
         assertThat(OrderCodeGenerator.format(DAY, 99_999)).isEqualTo("DH-261207-99999");
     }
 
     @Test
-    void cm03_sequenceOutOfRangeThrowsAndGeneratesNothing() {
+    void cm02_sequence100000IsLimitExceeded() {
         assertThatThrownBy(() -> OrderCodeGenerator.format(DAY, 100_000))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOfSatisfying(
+                        BusinessException.class,
+                        ex -> {
+                            assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.SYSS_0010);
+                            assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                            assertThat(ex.getMessage())
+                                    .isEqualTo("Giá trị vượt quá quy định 99999 đơn hàng/ngày");
+                        });
         assertThatThrownBy(() -> OrderCodeGenerator.format(DAY, 0))
                 .isInstanceOf(IllegalArgumentException.class);
     }
