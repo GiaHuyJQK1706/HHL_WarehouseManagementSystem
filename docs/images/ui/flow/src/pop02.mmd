@@ -1,0 +1,22 @@
+flowchart TB
+    S(["SCR-04: bấm ② Xác nhận giao hàng"]):::u --> O["Mở POP-02: ① đồng hồ chạy<br/>GET /api/fail-reasons (LD1–LD5)"]:::api
+    O --> K["Chọn ② Thành công / Thất bại<br/>(nếu Thất bại: hiện ③, chọn lý do LDx)"]:::u
+    K --> X["Bấm ④ Xác nhận"]:::u
+    X --> V{{"FE: đã chọn ② (và ③ nếu thất bại)?"}}:::dec
+    V -- "Thiếu" --> E1["SYSS-0011 dưới field"]:::err
+    E1 -.-> K
+    V -- "Đủ" --> C{{"⑥ Xác nhận giao hàng thành công / thất bại?"}}:::dec
+    C -. "Không" .-> K
+    C -- "Đồng ý" --> A["POST /api/orders/{mã}/delivery<br/>{result, failReasonCode}"]:::api
+    A -- "200" --> OK["Toast SYSS-0001, đóng popup"]:::ok
+    A -- "409 SYSS-1101<br/>(đơn vừa bị đổi trạng thái)" --> E2["Alert, đóng popup"]:::err
+    A -- "404 SYSS-1100" --> E3["Alert"]:::err
+    OK --> RL(["SCR-04 tải lại: trạng thái mới, thêm 1 dòng lịch sử"]):::ok
+    E2 --> RL
+    S2(["⑤ Hủy / ✕"]):::u --> CL(["Đóng, không lưu"]):::fe
+    classDef u fill:#e8f0fb,stroke:#3b6db3,color:#14325c
+    classDef fe fill:#f4f4f1,stroke:#9a978e
+    classDef api fill:#fff3e0,stroke:#e08a1e
+    classDef ok fill:#e9f6ec,stroke:#3aa55a
+    classDef err fill:#fdecec,stroke:#c53030
+    classDef dec fill:#fff7e6,stroke:#e0a526

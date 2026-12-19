@@ -1,0 +1,34 @@
+sequenceDiagram
+    autonumber
+    participant S as ReturnService
+    participant M as ReturnMailSender
+    participant R as MailTemplateRenderer
+    participant G as SmtpMailGateway
+    participant SMTP as SMTP server
+    participant L as BatchLogService
+    Note over S,L: Bắt đầu sau khi COMMIT T1 (bước 6), ngoài transaction
+    S->>M: Bước 7–8. sendAll(mailQueue)
+    loop mỗi đơn trong mailQueue, người nhận BNH rồi NCC [GĐ]
+        M->>R: render(order, RECEIVER hoặc SUPPLIER)
+        R-->>M: mail (to, subject, body)
+        alt mail.to = null
+            M->>M: skipped += 1, WARN NO_EMAIL
+        else mail.to ≠ null ∧ down ≥ 3
+            M->>M: failed += 1, WARN SMTP_DOWN
+        else mail.to ≠ null ∧ down < 3
+            M->>G: send(mail)
+            G->>SMTP: SMTP (timeout 5s / 10s)
+            SMTP-->>G: kết quả
+            G-->>M: kết quả
+            alt kết quả = MailConnectException
+                M->>M: failed += 1, down += 1, WARN SEND_FAIL
+            else kết quả = MailException khác
+                M->>M: failed += 1, down = 0, WARN SEND_FAIL
+            else kết quả = OK
+                M->>M: sent += 1, down = 0
+            end
+        end
+    end
+    M-->>S: MailSummary(sent, skipped, failed)
+    S->>L: Bước 9. finish(SUCCESS, total, success, skipped_count = skipped, error_count = failed)
+    Note over S,L: Kết thúc lượt (lỗi mail không rollback đơn, Q-08)

@@ -4,27 +4,46 @@ sequenceDiagram
     participant FE as FE (POP-01)
     participant C as ImportController
     participant S as ImportService
-    participant X as ExcelReader/Writer (POI)
+    participant X as WmsExcel
     participant DB as PostgreSQL
-    U->>FE: Chọn file → Import
-    FE->>C: POST /api/orders/import (multipart)
-    C->>C: Không có file → 400 SYSS-0011 · > 5 MB → 413 SYSS-0010
-    C->>S: importOrders(file, username)
-    S->>X: Đọc workbook, kiểm tra dòng tiêu đề, đếm dòng
-    X-->>S: rows (sai mẫu → SYSS-0012 · > 1000 dòng → SYSS-0010)
-    S->>S: Validate TẤT CẢ dòng (cùng validator với F-03)
-    alt Có ≥ 1 dòng lỗi
-        S->>X: Ghi file lỗi + cột "Thông tin lỗi"
-        X-->>S: INB_ImportError_yyyyMMdd.xlsx
-        S-->>C: ImportFailed(file)
-        C-->>FE: 422 + file (X-Error-Rows)
-        FE-->>U: Alert + tự tải file lỗi
-    else Tất cả hợp lệ
-        Note over S,DB: BEGIN (1 transaction)
-        S->>DB: order_sequence += N RETURNING last_value (giữ N số liên tiếp)
-        S->>DB: INSERT orders × N (JDBC batch)
-        S->>DB: INSERT order_history × N (INSERT … SELECT)
-        Note over S,DB: COMMIT (lỗi bất kỳ → ROLLBACK toàn bộ)
-        S-->>C: ImportResult
-        C-->>FE: 200 SYSS-0001
+    U->>FE: Chọn file ②, bấm ③ Import
+    FE->>C: POST /api/orders/import (multipart file)
+    alt file = null
+        C-->>FE: 400 SYSS-0011
+        FE-->>U: Lỗi dưới ②
+    else file.size > 5 MB
+        C-->>FE: 413 SYSS-0010 ("5 MB")
+        FE-->>U: Alert SYSS-0010
+    else file ≠ null ∧ file.size ≤ 5 MB
+        C->>S: importOrders(file, username)
+        S->>X: readImport(file)
+        X-->>S: header, rows
+        alt header sai mẫu ∨ rows = ∅
+            S-->>C: throw BusinessException(SYSS-0012)
+            C-->>FE: 400 SYSS-0012
+            FE-->>U: Alert SYSS-0012
+        else rows.size > 1000
+            S-->>C: throw BusinessException(SYSS-0010)
+            C-->>FE: 400 SYSS-0010 ("1000 dòng")
+            FE-->>U: Alert SYSS-0010
+        else header đúng ∧ 1 ≤ rows.size ≤ 1000
+            S->>S: OrderInputValidator.validate(row) cho TẤT CẢ dòng
+            alt errorRows > 0
+                S->>X: writeError(rows, errors)
+                X-->>S: INB_ImportError_yyyyMMdd.xlsx
+                S-->>C: ImportFailed(file, totalRows, errorRows)
+                C-->>FE: 422 file + X-Result-Code SYSS-0002
+                FE-->>U: Alert ④ + tự tải file lỗi
+            else errorRows = 0
+                Note over S,DB: BEGIN
+                S->>DB: Q-CR-1 UPSERT order_sequence +N RETURNING last_value
+                DB-->>S: lastSeq
+                S->>DB: Q-CR-2 INSERT orders × N (JDBC batch)
+                S->>DB: Q-IM-1 INSERT order_history × N
+                Note over S,DB: COMMIT
+                S-->>C: ImportResult
+                C-->>FE: 200 SYSS-0001 + data
+                FE-->>U: Alert ⑤ "Import thành công N đơn hàng", tải lại SCR-02
+            end
+        end
     end

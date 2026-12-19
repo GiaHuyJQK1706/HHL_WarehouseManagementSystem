@@ -1,0 +1,44 @@
+sequenceDiagram
+    autonumber
+    participant J as ReturnJob
+    participant S as ReturnService
+    participant K as BatchLockService
+    participant L as BatchLogService
+    participant H as OrderHistoryWriter
+    participant W as WarehouseCapacityService
+    participant DB as PostgreSQL
+    J->>S: run(SCHEDULE, "system") theo cron 0 0 10-22 * * *
+    S->>S: Bước 0. runAt = Clock.now()
+    Note over S,DB: BEGIN T1 (TransactionTemplate)
+    S->>DB: SET LOCAL lock_timeout = 5s, statement_timeout = 60s
+    S->>K: Bước 0b. tryLock("WMS_RETURN")
+    K->>DB: Q-RT-0 SELECT pg_try_advisory_xact_lock
+    DB-->>K: locked
+    K-->>S: locked
+    alt locked = false
+        Note over S,DB: ROLLBACK T1
+        S->>L: finish(SKIPPED)
+        S-->>J: kết thúc
+    else locked = true
+        S->>L: start(SCHEDULE) → RUNNING (REQUIRES_NEW)
+        S->>DB: Bước 1. Q-RT-1 SELECT ≤ 100 đơn (status 3 ∧ fail_count ≥ 3) FOR UPDATE SKIP LOCKED
+        DB-->>S: orders
+        loop mỗi đơn trong orders (bước 2–4)
+            S->>DB: Q-RT-2 UPDATE orders status 4, returned_at = runAt
+            S->>H: write(order, status 4, kho, "system", runAt)
+            H->>DB: Q-RT-3 INSERT order_history
+            S->>S: m[kho] += 1, mailQueue.add(order)
+        end
+        loop mỗi kho có m > 0, id tăng dần (bước 5)
+            S->>W: release(whId, m)
+            W->>DB: Q-RT-4 khóa kho, available = LEAST(capacity, available + m)
+        end
+        alt exception ở bước 1 → 5
+            Note over S,DB: ROLLBACK T1 (bước E)
+            S->>L: finish(FAILED, message)
+            S-->>J: không gửi mail nào, lượt sau xử lý lại
+        else không có exception
+            Note over S,DB: COMMIT T1, nhả advisory lock (bước 6)
+            S->>S: Sang pha 2: sendAll(mailQueue) (hình tiếp theo)
+        end
+    end

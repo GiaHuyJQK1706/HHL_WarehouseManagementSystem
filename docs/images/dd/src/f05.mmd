@@ -1,33 +1,59 @@
 sequenceDiagram
     autonumber
-    participant T as Trigger (BATCH-01 cron 0 */20 * * * * / nút DLG-01)
+    participant J as DispatchJob (BATCH-01)
+    participant C as DispatchController (API-10)
     participant S as DispatchService
-    participant L as BatchLogService (REQUIRES_NEW)
+    participant K as BatchLockService
+    participant WS as WarehouseSelector
+    participant W as WarehouseCapacityService
+    participant H as OrderHistoryWriter
+    participant L as BatchLogService
     participant DB as PostgreSQL
-    T->>S: run(triggerType, performer = system | username)
+    alt trigger = SCHEDULE
+        J->>S: run(SCHEDULE, "system") theo cron 0 */20 * * * *
+    else trigger = MANUAL
+        C->>S: run(MANUAL, username) khi User đồng ý ở DLG-01
+    end
     Note over S,DB: BEGIN T1
-    S->>DB: SELECT pg_try_advisory_xact_lock('WMS_DISPATCH')
-    alt false (lượt khác đang chạy)
-        S->>L: ghi batch_log SKIPPED
-        S-->>T: Batch: bỏ qua · Nút: 409 "Đang có lượt điều phối khác chạy, vui lòng thử lại sau."
-    else true
-        S->>L: ghi batch_log RUNNING
-        S->>DB: SELECT ≤ 100 đơn status 0 ORDER BY created_at FOR UPDATE SKIP LOCKED
-        S->>DB: SELECT 20 kho (available)
-        loop từng đơn (cũ nhất trước)
-            S->>S: Lọc kho free > 0, chọn Haversine nhỏ nhất (hòa → mã kho nhỏ)
-            alt Có kho
-                S->>DB: UPDATE orders status 1, warehouse_id, stored_at = runAt
-                S->>DB: INSERT order_history (status 1, kho, performer)
+    S->>K: tryLock("WMS_DISPATCH")
+    K->>DB: Q-DP-1 SELECT pg_try_advisory_xact_lock
+    DB-->>K: locked
+    K-->>S: locked
+    alt locked = false
+        Note over S,DB: ROLLBACK T1
+        S->>L: finish(SKIPPED)
+        alt trigger = SCHEDULE
+            S-->>J: DispatchResult(SKIPPED), kết thúc
+        else trigger = MANUAL
+            S-->>C: DispatchResult(SKIPPED) → 409 SYSS-0002
+        end
+    else locked = true
+        S->>L: start(MANUAL / SCHEDULE) → RUNNING
+        S->>DB: Q-DP-2 SELECT ≤ 100 đơn status 0 ORDER BY created_at FOR UPDATE SKIP LOCKED
+        DB-->>S: orders
+        S->>DB: Q-DP-3 SELECT 20 kho
+        DB-->>S: warehouses (available)
+        loop mỗi order trong orders, cũ nhất trước
+            S->>WS: select(order, free)
+            WS-->>S: kho gần BNH nhất có free > 0, hoặc null
+            alt kho ≠ null
+                S->>DB: Q-DP-4 UPDATE orders status 1, warehouse_id, stored_at = runAt
+                S->>H: write(order, status 1, kho, performer)
+                H->>DB: Q-DP-4b INSERT order_history
                 S->>S: free[kho] -= 1, n[kho] += 1
-            else Hết kho
+            else kho = null
                 S->>S: skipped += 1 (đơn giữ status 0)
             end
         end
-        loop từng kho có n > 0 (theo id)
-            S->>DB: SELECT … FOR UPDATE → UPDATE available = available − n
+        loop mỗi kho có n[kho] > 0, id tăng dần
+            S->>W: reserve(whId, n)
+            W->>DB: Q-DP-5 khóa kho, available −= n
         end
         Note over S,DB: COMMIT T1 (nhả advisory lock)
-        S->>L: batch_log SUCCESS (total, assigned, skipped)
-        S-->>T: DispatchResult
+        S->>L: finish(SUCCESS, total, assigned, skipped)
+        alt trigger = SCHEDULE
+            S-->>J: DispatchResult, kết thúc
+        else trigger = MANUAL
+            S-->>C: DispatchResult → 200 SYSS-0001
+        end
     end

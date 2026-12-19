@@ -1,0 +1,47 @@
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant FE as Vue SPA (trình duyệt)
+    participant NG as Nginx
+    participant SEC as Security Filter
+    participant C as Controller
+    participant S as Service
+    participant R as Repository
+    participant DB as PostgreSQL
+    U->>FE: Thao tác (ví dụ xác nhận giao hàng)
+    FE->>FE: validate(form), lấy token từ store auth
+    FE->>NG: HTTPS POST /api/... + Bearer JWT + JSON
+    NG->>SEC: HTTP proxy wms-be:8080
+    alt token = null ∨ token sai ∨ token hết hạn
+        SEC-->>NG: 401 SYSS-0002
+        NG-->>FE: 401 SYSS-0002
+        FE-->>U: Xóa token, về /login?redirect=...
+    else token hợp lệ
+        SEC->>C: request + CurrentUser(uid, username, wh)
+        C->>C: @Valid Request DTO
+        alt errors ≠ ∅
+            C-->>NG: 400 SYSS-0002 + errors[]
+            NG-->>FE: 400 SYSS-0002 + errors[]
+            FE-->>U: Lỗi dưới field
+        else errors = ∅
+            C->>S: method(dto, username)
+            Note over S,DB: BEGIN (@Transactional)
+            S->>R: đọc / khóa / ghi dữ liệu
+            R->>DB: SQL qua JDBC
+            DB-->>R: kết quả
+            R-->>S: kết quả
+            alt vi phạm nghiệp vụ
+                Note over S,DB: ROLLBACK
+                S-->>C: throw BusinessException(SYSS-xxxx)
+                C-->>NG: 4xx SYSS-xxxx (GlobalExceptionHandler)
+                NG-->>FE: 4xx SYSS-xxxx
+                FE-->>U: Alert / toast lỗi
+            else không vi phạm
+                Note over S,DB: COMMIT
+                S-->>C: kết quả
+                C-->>NG: 200 SYSS-0001 + data, hoặc file .xlsx
+                NG-->>FE: 200 SYSS-0001 + data, hoặc file .xlsx
+                FE-->>U: Cập nhật màn hình / tải file
+            end
+        end
+    end

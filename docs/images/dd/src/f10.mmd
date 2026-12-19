@@ -4,15 +4,29 @@ sequenceDiagram
     participant FE as FE (SCR-05)
     participant C as ReportController
     participant S as ReportService
-    participant X as ReportWriter (POI)
+    participant X as WmsExcel
     participant DB as PostgreSQL
-    U->>FE: Chọn tab, Ngày/Tháng, từ–đến, ≤ 10 kho → Xuất Excel
-    FE->>C: POST /api/reports/01 | /02
-    C->>S: validate (SYSS-0008/0009/0010/0011/0013/0005)
-    S->>S: Chuẩn hóa kỳ: DAY [from, to] · MONTH [01/from, 01/to]
-    S->>DB: SELECT kho × generate_series(kỳ) ⟕ orders (R01) / order_history (R02)
-    DB-->>S: số liệu đủ mọi kỳ (kỳ không có dữ liệu = 0)
-    S->>X: Điền template: R01 → sheet "BaoCao" · R02 → 1 sheet/kho
-    X-->>S: Report0x_yyyyMMddHHmmss.xlsx
-    S-->>C: byte[]
-    C-->>FE: 200 file
+    U->>FE: Chọn ①–⑤, bấm ⑥ Xuất Excel
+    FE->>FE: validate(form) theo C-01, Q-09, Q-16
+    alt fieldErrors ≠ ∅
+        FE-->>U: Lỗi dưới field (SYSS-0008 / 0009 / 0010 / 0011 / 0013)
+    else fieldErrors = ∅
+        FE->>C: POST /api/reports/01 hoặc /02 {periodType, from, to, warehouseCodes}
+        C->>C: @Valid ReportRequest
+        alt errors ≠ ∅
+            C-->>FE: 400 SYSS-0002 + errors[]
+            FE-->>U: Lỗi dưới field
+        else errors = ∅
+            C->>S: export01(req) hoặc export02(req)
+            S->>S: Chuẩn hóa kỳ: DAY [from, to] · MONTH [01/from, 01/to]
+            Note over S,DB: BEGIN (readOnly)
+            S->>DB: Q-RP-1 (R01) hoặc Q-RP-2 (R02): kho × generate_series(kỳ)
+            DB-->>S: số liệu đủ mọi kỳ (không có dữ liệu = 0)
+            Note over S,DB: END
+            S->>X: writeReport01 / writeReport02
+            X-->>S: Report0x_yyyyMMddHHmmss.xlsx
+            S-->>C: byte[]
+            C-->>FE: 200 file
+            FE-->>U: Tải file
+        end
+    end

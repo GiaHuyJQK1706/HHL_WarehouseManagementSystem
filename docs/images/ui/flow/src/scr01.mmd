@@ -1,0 +1,20 @@
+flowchart TB
+    S(["Mở /login (hoặc bị chuyển về /login?redirect=…)"]):::fe --> I["Nhập ① Tên tài khoản, ② Mật khẩu, ③ Mã kho<br/>(③ tự chuyển chữ hoa)"]:::u
+    I --> B["Bấm ④ Đăng nhập / Enter"]:::u
+    B --> V{{"FE: ①②③ đã nhập?"}}:::dec
+    V -- "Thiếu" --> E1["Lỗi dưới field: SYSS-0011"]:::err --> I
+    V -- "Đủ" --> A["POST /api/auth/login<br/>(nút khóa + loading, C-08)"]:::api
+    A --> R{{"Kết quả BE"}}:::dec
+    R -- "401 SYSS-2000" --> E2["⑤ Alert: tài khoản không tồn tại"]:::err --> I
+    R -- "401 SYSS-2001" --> E3["⑤ Alert: sai mật khẩu hoặc mã kho<br/>(không nói rõ sai cái nào)"]:::err --> I
+    R -- "5xx / mất mạng" --> E4["Toast SYSS-0002"]:::err --> I
+    R -- "200" --> OK["Lưu token, user, kho đăng nhập<br/>vào Pinia + sessionStorage"]:::ok
+    OK --> Q{{"Có ?redirect= ?"}}:::dec
+    Q -- "Có" --> P1(["Mở trang redirect (vd. SCR-04 từ QR)"]):::ok
+    Q -- "Không" --> P2(["Mở SCR-02, lọc mặc định theo kho đăng nhập"]):::ok
+    classDef u fill:#e8f0fb,stroke:#3b6db3,color:#14325c
+    classDef fe fill:#f4f4f1,stroke:#9a978e
+    classDef api fill:#fff3e0,stroke:#e08a1e
+    classDef ok fill:#e9f6ec,stroke:#3aa55a
+    classDef err fill:#fdecec,stroke:#c53030
+    classDef dec fill:#fff7e6,stroke:#e0a526

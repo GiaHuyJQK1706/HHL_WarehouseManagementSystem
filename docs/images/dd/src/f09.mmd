@@ -1,32 +1,54 @@
 sequenceDiagram
     autonumber
-    participant T as Scheduler (BATCH-02 0 0 10-22 * * *)
+    participant J as ReturnJob (BATCH-02)
     participant S as ReturnService
-    participant L as BatchLogService (REQUIRES_NEW)
+    participant K as BatchLockService
+    participant W as WarehouseCapacityService
+    participant H as OrderHistoryWriter
+    participant L as BatchLogService
     participant DB as PostgreSQL
-    participant M as MailService
+    participant M as ReturnMailSender
     participant SMTP as SMTP
-    T->>S: run()
+    J->>S: run(SCHEDULE, "system") theo cron 0 0 10-22 * * *
     Note over S,DB: BEGIN T1
-    S->>DB: SELECT pg_try_advisory_xact_lock('WMS_RETURN')
-    alt false
-        S->>L: batch_log SKIPPED
-    else true
-        S->>L: batch_log RUNNING
-        S->>DB: SELECT ≤ 100 đơn status 3, fail_count ≥ 3 ORDER BY delivered_at FOR UPDATE SKIP LOCKED
-        loop từng đơn (giao sớm nhất trước)
-            S->>DB: UPDATE orders status 4, returned_at = runAt
-            S->>DB: INSERT order_history (status 4, kho, 'system')
-            S->>S: m[kho] += 1, thêm vào danh sách mail
+    S->>K: tryLock("WMS_RETURN")
+    K->>DB: Q-RT-0 SELECT pg_try_advisory_xact_lock
+    DB-->>K: locked
+    K-->>S: locked
+    alt locked = false
+        Note over S,DB: ROLLBACK T1
+        S->>L: finish(SKIPPED)
+        S-->>J: kết thúc
+    else locked = true
+        S->>L: start(SCHEDULE) → RUNNING
+        S->>DB: Q-RT-1 SELECT ≤ 100 đơn status 3 ∧ fail_count ≥ 3 ORDER BY delivered_at FOR UPDATE SKIP LOCKED
+        DB-->>S: orders
+        loop mỗi order, giao sớm nhất trước
+            S->>DB: Q-RT-2 UPDATE orders status 4, returned_at = runAt
+            S->>H: write(order, status 4, kho, "system")
+            H->>DB: Q-RT-3 INSERT order_history
+            S->>S: m[kho] += 1, mailQueue.add(order)
         end
-        loop từng kho có m > 0 (theo id)
-            S->>DB: SELECT … FOR UPDATE → UPDATE available = LEAST(capacity, available + m)
+        loop mỗi kho có m[kho] > 0, id tăng dần
+            S->>W: release(whId, m)
+            W->>DB: Q-RT-4 khóa kho, available = LEAST(capacity, available + m)
         end
-        Note over S,DB: COMMIT T1
-        loop từng đơn đã hoàn (cùng thứ tự)
-            S->>M: send(mail BNH) rồi send(mail NCC)
-            M->>SMTP: SMTP
-            M-->>S: lỗi / không có email → log, errorCount += 1
+        Note over S,DB: COMMIT T1 (nhả advisory lock)
+        S->>M: send(mailQueue)
+        loop mỗi order trong mailQueue, BNH rồi NCC [GĐ]
+            alt email = null
+                M->>M: skipped += 1
+            else email ≠ null
+                M->>SMTP: gửi mail hoàn hàng
+                SMTP-->>M: kết quả gửi
+                alt kết quả = lỗi
+                    M->>M: log WARN, errorCount += 1 (không rollback)
+                else kết quả = OK
+                    M->>M: sent += 1
+                end
+            end
         end
-        S->>L: batch_log SUCCESS (total, success, error_count)
+        M-->>S: MailResult(sent, skipped, errorCount)
+        S->>L: finish(SUCCESS, total, success, skipped, errorCount)
+        S-->>J: kết thúc
     end

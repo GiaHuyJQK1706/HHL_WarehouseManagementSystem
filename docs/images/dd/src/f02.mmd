@@ -5,13 +5,30 @@ sequenceDiagram
     participant C as OrderController
     participant S as OrderService
     participant DB as PostgreSQL
-    U->>FE: Nhập điều kiện → Tìm kiếm
-    FE->>C: GET /api/orders?orderCode&phone&statuses&warehouseCodes&page&size
-    C->>C: Validate query (SYSS-0003/0004/0005)
-    C->>S: search(criteria, page)
-    S->>DB: SELECT count(*) … WHERE <điều kiện động>
-    S->>DB: SELECT … ORDER BY created_at DESC, id DESC LIMIT size OFFSET (page-1)*size
-    DB-->>S: rows
-    S-->>C: PageResponse<OrderListItem>
-    C-->>FE: 200 SYSS-0001
-    FE-->>U: Bảng + phân trang
+    U->>FE: Nhập ①–④, bấm ⑤ Tìm kiếm
+    FE->>FE: validate(form) theo C-01
+    alt fieldErrors ≠ ∅
+        FE-->>U: Lỗi dưới field (SYSS-0003 / 0004)
+    else fieldErrors = ∅
+        FE->>C: GET /api/orders?orderCode&phone&statuses&warehouseCodes&page&size
+        C->>C: @Valid OrderSearchRequest
+        alt errors ≠ ∅
+            C-->>FE: 400 SYSS-0002 + errors[]
+            FE-->>U: Lỗi dưới field
+        else errors = ∅
+            C->>S: search(criteria, page, size)
+            Note over S,DB: BEGIN (readOnly)
+            S->>DB: Q-LS-1 SELECT count(*) WHERE điều kiện động
+            DB-->>S: totalItems
+            S->>DB: Q-LS-2 SELECT … ORDER BY created_at DESC, id DESC LIMIT/OFFSET
+            DB-->>S: rows
+            Note over S,DB: END
+            S-->>C: PageResponse<OrderListItem>
+            C-->>FE: 200 SYSS-0001 + data
+            alt totalItems = 0
+                FE-->>U: "Không có đơn hàng phù hợp"
+            else totalItems > 0
+                FE-->>U: Bảng ⑫ + phân trang ⑬
+            end
+        end
+    end

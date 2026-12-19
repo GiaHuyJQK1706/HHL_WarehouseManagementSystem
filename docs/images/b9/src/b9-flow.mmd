@@ -1,0 +1,33 @@
+flowchart TB
+    START(["BẮT ĐẦU<br/>Cron 0 0 10-22 * * * (13 lượt/ngày, performer = system)"]):::term
+    START --> S0["Bước 0. runAt = Clock.now()<br/>Mở transaction T1, lock_timeout 5s, statement_timeout 60s"]:::op
+    S0 --> S0b["Bước 0b. Thử lấy khóa lượt<br/>pg_try_advisory_xact_lock('WMS_RETURN') (Q-RT-0)"]:::op
+    S0b --> D0{"Lấy được khóa?"}:::dec
+    D0 -- "Không (lượt khác đang chạy)" --> K1["Rollback T1<br/>Ghi batch_log status = SKIPPED"]:::bad
+    D0 -- "Có" --> R0["Ghi batch_log status = RUNNING (REQUIRES_NEW)"]:::op
+    R0 --> S1["Bước 1. Lấy tối đa 100 đơn status = 3 và fail_count ≥ 3<br/>theo delivered_at, id, khóa FOR UPDATE SKIP LOCKED (Q-RT-1)"]:::op
+    S1 --> D1{"Có đơn nào không?"}:::dec
+    D1 -- "Không (0 đơn)" --> Z0["Commit T1<br/>batch_log status = SUCCESS, total = 0"]:::ok
+    D1 -- "Có (1 → 100 đơn)" --> S2["Bước 2–4. Từng đơn theo thứ tự trên:<br/>status = 4, returned_at = runAt (Q-RT-2)<br/>ghi order_history status 4, performer system (Q-RT-3)<br/>m[kho] += 1, thêm đơn vào mailQueue"]:::op
+    S2 --> S5["Bước 5. Từng kho có m > 0 theo id tăng dần:<br/>khóa dòng kho, available = LEAST(capacity, available + m) (Q-RT-4)"]:::op
+    S5 --> S6["Bước 6. Commit T1 (tự nhả advisory lock)<br/>Từ đây trạng thái đơn đã chốt"]:::ok
+    S6 --> L{"Còn đơn trong mailQueue?<br/>(mỗi đơn: BNH rồi NCC [GĐ])"}:::dec
+    L -- "Có" --> SD{"SMTP đã lỗi kết nối<br/>3 lần liên tiếp?"}:::dec
+    SD -- "Có" --> SF["Không gửi nữa: tính mail còn lại là lỗi<br/>error_count += số mail còn lại, log mã đơn"]:::bad
+    SF --> S9
+    SD -- "Không" --> S7["Bước 7. Mail BNH (return-receiver.txt):<br/>không có email → skipped_count += 1, WARN NO_EMAIL<br/>gửi lỗi → error_count += 1, WARN SEND_FAIL"]:::op
+    S7 --> S8["Bước 8. Mail NCC (return-supplier.txt):<br/>không có email → skipped_count += 1, WARN NO_EMAIL<br/>gửi lỗi → error_count += 1, WARN SEND_FAIL"]:::op
+    S8 --> L
+    L -- "Không (đã gửi hết)" --> S9["Bước 9. batch_log status = SUCCESS<br/>total, success = số đơn sang 4, skipped_count, error_count<br/>(lỗi mail không rollback đơn, Q-08)"]:::ok
+    S1 -. "Exception" .-> E["Bước E. Rollback T1 (đơn, lịch sử, sức chứa không đổi)<br/>batch_log status = FAILED + message<br/>Không gửi mail nào, lượt sau xử lý lại"]:::bad
+    S2 -. "Exception" .-> E
+    S5 -. "Exception / lock timeout" .-> E
+    K1 --> END(["KẾT THÚC"]):::term
+    Z0 --> END
+    S9 --> END
+    E --> END
+    classDef term fill:#2f3b4c,stroke:#2f3b4c,color:#ffffff
+    classDef op fill:#ffffff,stroke:#5b6b80
+    classDef dec fill:#fff7e6,stroke:#e0a526
+    classDef ok fill:#e9f6ec,stroke:#3aa55a
+    classDef bad fill:#fdecec,stroke:#c53030

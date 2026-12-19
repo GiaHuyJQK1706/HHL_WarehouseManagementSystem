@@ -5,15 +5,22 @@ sequenceDiagram
     participant C as OrderController
     participant S as OrderService
     participant DB as PostgreSQL
-    U->>FE: Bấm mã đơn / quét QR
+    U->>FE: Bấm mã đơn ở SCR-02 hoặc quét QR
     FE->>C: GET /api/orders/{orderCode}
     C->>S: getDetail(orderCode)
-    S->>DB: SELECT orders ⟕ warehouse WHERE order_code = ?
-    alt Không có
-        S-->>C: SYSS-1100 (404)
-        C-->>FE: 404 → trang thông báo + Về danh sách
-    else Có
-        S->>DB: SELECT order_history ⟕ warehouse ⟕ fail_reason ORDER BY performed_at DESC
-        S-->>C: OrderDetail (+ canConfirmDelivery)
-        C-->>FE: 200 SYSS-0001
+    Note over S,DB: BEGIN (readOnly)
+    S->>DB: Q-DT-1 SELECT orders ⟕ warehouse WHERE order_code = ?
+    DB-->>S: order
+    alt order = null
+        S-->>C: throw BusinessException(SYSS-1100)
+        C-->>FE: 404 SYSS-1100
+        FE-->>U: Trang thông báo + nút Về danh sách
+    else order ≠ null
+        S->>DB: Q-DT-2 SELECT order_history ⟕ warehouse ⟕ fail_reason ORDER BY performed_at DESC
+        DB-->>S: histories
+        S->>S: canConfirmDelivery = status ∈ {1, 3}
+        S-->>C: OrderDetail
+        C-->>FE: 200 SYSS-0001 + data
+        FE-->>U: Thông tin đơn + lịch sử, nút ② bật khi canConfirmDelivery = true
     end
+    Note over S,DB: END

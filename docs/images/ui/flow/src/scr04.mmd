@@ -1,0 +1,19 @@
+flowchart TB
+    S(["Mở /orders/{mã đơn}<br/>(bấm mã ở SCR-02 hoặc quét QR)"]):::fe --> G{{"Đã đăng nhập?"}}:::dec
+    G -- "Chưa" --> LG(["SCR-01 với ?redirect=/orders/{mã}"]):::err
+    G -- "Rồi" --> A["GET /api/orders/{mã đơn}"]:::api
+    A --> R{{"Kết quả"}}:::dec
+    R -- "404 SYSS-1100" --> NF["Trang: Đơn hàng không tồn tại<br/>+ nút Về danh sách"]:::err --> B
+    R -- "200" --> V["Hiện ③ thông tin đơn, ④ lưu kho,<br/>⑤ NCC, ⑥ BNH, ⑦ lịch sử (mới nhất trước)"]:::fe
+    V --> ST{{"Trạng thái 1 hoặc 3?"}}:::dec
+    ST -- "Có" --> EN["② Xác nhận giao hàng: bật"]:::ok
+    ST -- "Không (0, 2, 4)" --> DIS["② bị khóa"]:::fe
+    EN --> P(["Bấm ② → POP-02"]):::u
+    P -. "đóng POP-02 sau khi lưu" .-> A
+    V --> BK["Bấm ① Quay lại"]:::u --> B(["SCR-02, giữ điều kiện tìm"]):::ok
+    classDef u fill:#e8f0fb,stroke:#3b6db3,color:#14325c
+    classDef fe fill:#f4f4f1,stroke:#9a978e
+    classDef api fill:#fff3e0,stroke:#e08a1e
+    classDef ok fill:#e9f6ec,stroke:#3aa55a
+    classDef err fill:#fdecec,stroke:#c53030
+    classDef dec fill:#fff7e6,stroke:#e0a526

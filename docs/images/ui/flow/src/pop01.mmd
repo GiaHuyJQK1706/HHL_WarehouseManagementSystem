@@ -1,0 +1,20 @@
+flowchart TB
+    S(["SCR-02: bấm ⑧ Import"]):::u --> P["Mở POP-01"]:::fe
+    P --> ACT{{"Hành động"}}:::dec
+    ACT -- "① Tải file mẫu" --> T["GET /api/orders/import/template"]:::api --> TF(["Tải INB_ImportData.xlsx"]):::ok
+    ACT -- "② Chọn / kéo thả file" --> V{{"FE: đuôi .xlsx, ≤ 5 MB?"}}:::dec
+    V -- "Sai" --> E1["SYSS-0012 / SYSS-0010"]:::err --> P
+    V -- "Đúng" --> F["Hiện tên + dung lượng, bật ③"]:::u
+    F --> A["Bấm ③ Import → POST /api/orders/import (multipart)"]:::api
+    A --> R{{"Kết quả BE"}}:::dec
+    R -- "400 SYSS-0012 / 0010<br/>(sai mẫu, > 1.000 dòng)" --> E2["Alert lỗi, không lưu"]:::err --> P
+    R -- "422 + file lỗi" --> E3["④ Alert: có X/Y dòng lỗi, không lưu đơn nào<br/>Tự tải INB_ImportError_yyyyMMdd.xlsx"]:::err --> FIX["Sửa file theo cột Thông tin lỗi"]:::u --> F
+    R -- "200" --> OK["⑤ Import thành công N đơn hàng"]:::ok
+    OK --> C["Đóng popup"]:::u --> RL(["SCR-02 tìm lại"]):::ok
+    ACT -- "Đóng ✕" --> CL(["Về SCR-02, không đổi dữ liệu"]):::fe
+    classDef u fill:#e8f0fb,stroke:#3b6db3,color:#14325c
+    classDef fe fill:#f4f4f1,stroke:#9a978e
+    classDef api fill:#fff3e0,stroke:#e08a1e
+    classDef ok fill:#e9f6ec,stroke:#3aa55a
+    classDef err fill:#fdecec,stroke:#c53030
+    classDef dec fill:#fff7e6,stroke:#e0a526

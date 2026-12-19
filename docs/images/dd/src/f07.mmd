@@ -4,22 +4,35 @@ sequenceDiagram
     participant FE as FE (SCR-02)
     participant C as LabelController
     participant S as LabelService
-    participant X as LabelWriter (POI + ZXing)
+    participant X as WmsExcel
     participant DB as PostgreSQL
-    U->>FE: Chọn 1–10 đơn (status 1/3) → Xuất nhãn
+    U->>FE: Chọn ⑪ 1–10 đơn (status 1 / 3), bấm ⑩ Xuất nhãn
     FE->>C: POST /api/labels {orderCodes}
-    C->>C: Rỗng → SYSS-0011 · > 10 → SYSS-0010
-    C->>S: export(codes)
-    S->>DB: SELECT orders ⟕ warehouse WHERE order_code = ANY(?) (read-only)
-    alt Có mã không tồn tại
-        S-->>C: 404 SYSS-1100 + errors[]
-    else Có đơn không ở status 1/3
-        S-->>C: 409 SYSS-1101 + errors[]
-    else Hợp lệ
-        loop từng đơn
-            S->>X: Copy sheet LabelTemp → điền dữ liệu, Code128(mã đơn), QR(link chi tiết)
+    C->>C: @Valid LabelRequest
+    alt errors ≠ ∅
+        C-->>FE: 400 SYSS-0002 + errors[] (SYSS-0011 / 0010)
+        FE-->>U: Alert lỗi
+    else errors = ∅
+        C->>S: export(orderCodes)
+        Note over S,DB: BEGIN (readOnly)
+        S->>DB: Q-LB-1 SELECT orders ⟕ warehouse WHERE order_code = ANY(?)
+        DB-->>S: orders
+        Note over S,DB: END
+        alt missingCodes ≠ ∅
+            S-->>C: throw BusinessException(SYSS-1100, missingCodes)
+            C-->>FE: 404 SYSS-1100 + errors[]
+            FE-->>U: Alert, không xuất đơn nào
+        else ∃ order: status ∉ {1, 3}
+            S-->>C: throw BusinessException(SYSS-0014, invalidCodes)
+            C-->>FE: 409 SYSS-0014 + errors[]
+            FE-->>U: Alert, không xuất đơn nào
+        else missingCodes = ∅ ∧ ∀ order: status ∈ {1, 3}
+            loop mỗi order theo thứ tự gửi lên
+                S->>X: addLabelSheet(order) Code128 + QR
+            end
+            X-->>S: Labels_yyyyMMdd.xlsx
+            S-->>C: byte[]
+            C-->>FE: 200 file
+            FE-->>U: Tải file
         end
-        X-->>S: Labels_yyyyMMdd.xlsx (A5, lề theo NFR-06)
-        S-->>C: byte[]
-        C-->>FE: 200 file
     end

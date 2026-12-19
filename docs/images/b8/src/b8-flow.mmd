@@ -1,0 +1,27 @@
+flowchart TB
+    START(["BẮT ĐẦU<br/>Cron 0 */20 * * * * (performer = system)<br/>hoặc POST /api/dispatch/run (performer = username)"]):::term
+    START --> S1["Bước 1. runAt = Clock.now()<br/>Mở transaction T1, lock_timeout 5s, statement_timeout 60s"]:::op
+    S1 --> S2["Bước 2. Thử lấy khóa lượt<br/>pg_try_advisory_xact_lock('WMS_DISPATCH') (Q-DP-1)"]:::op
+    S2 --> D2{"Lấy được khóa?"}:::dec
+    D2 -- "Không (lượt khác đang chạy)" --> K1["Rollback T1<br/>Ghi batch_log status = SKIPPED<br/>Nút thủ công: trả 409 SYSS-0002"]:::bad
+    D2 -- "Có" --> S3["Bước 3. Ghi batch_log status = RUNNING<br/>(REQUIRES_NEW, commit ngay)"]:::op
+    S3 --> S4["Bước 4. Lấy tối đa 100 đơn status = 0<br/>theo created_at, id, khóa FOR UPDATE SKIP LOCKED (Q-DP-2)"]:::op
+    S4 --> D4{"Có đơn nào không?"}:::dec
+    D4 -- "Không (0 đơn)" --> S8
+    D4 -- "Có (1 → 100 đơn)" --> S5["Bước 5. Đọc 20 kho: id, mã, tọa độ, available<br/>(không khóa) (Q-DP-3)"]:::op
+    S5 --> S6["Bước 6. WarehouseSelector.select (2.8.4)<br/>Mỗi đơn: kho còn chỗ, gần BNH nhất, hòa → mã kho nhỏ<br/>Kết quả: assigned, skipped, reserved[kho] = n"]:::op
+    S6 --> S7a["Bước 7a. Đơn được xếp: status = 1, warehouse_id, stored_at = runAt<br/>và ghi order_history status 1 (Q-DP-4, Q-DP-4b)<br/>Đơn không có kho: giữ status 0"]:::op
+    S7a --> S7b["Bước 7b. Từng kho có n > 0 theo id tăng dần:<br/>khóa dòng kho, available = available − n (Q-DP-5)"]:::op
+    S7b --> S8["Bước 8. Commit T1 (tự nhả advisory lock)<br/>batch_log status = SUCCESS: total, success = số đơn xếp, skipped = số đơn hết kho<br/>Nút thủ công: trả 200 DispatchResult"]:::ok
+    S4 -. "Exception" .-> E["Bước E. Rollback T1 (đơn, lịch sử, sức chứa không đổi)<br/>batch_log status = FAILED + message<br/>Nút thủ công: trả 500 SYSS-0002"]:::bad
+    S6 -. "Exception" .-> E
+    S7a -. "Exception" .-> E
+    S7b -. "Exception / lock timeout" .-> E
+    K1 --> END(["KẾT THÚC"]):::term
+    S8 --> END
+    E --> END
+    classDef term fill:#2f3b4c,stroke:#2f3b4c,color:#ffffff
+    classDef op fill:#ffffff,stroke:#5b6b80
+    classDef dec fill:#fff7e6,stroke:#e0a526
+    classDef ok fill:#e9f6ec,stroke:#3aa55a
+    classDef bad fill:#fdecec,stroke:#c53030

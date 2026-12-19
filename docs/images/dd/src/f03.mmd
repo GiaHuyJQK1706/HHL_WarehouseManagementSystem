@@ -7,19 +7,37 @@ sequenceDiagram
     participant G as OrderCodeGenerator
     participant H as OrderHistoryWriter
     participant DB as PostgreSQL
-    U->>FE: Nhập NCC, BNH → Lưu
-    FE->>FE: Validate form (C-01)
-    FE->>C: POST /api/orders
-    C->>C: Bean Validation → lỗi: 400 + errors[]
-    C->>S: create(req, username)
-    Note over S,DB: BEGIN (1 transaction)
-    S->>G: next(today VN)
-    G->>DB: INSERT order_sequence … ON CONFLICT DO UPDATE +1 RETURNING last_value
-    G-->>S: DH-yyMMdd-XXXXX (vượt 99999 → SYSS-0010)
-    S->>DB: INSERT orders (status 0, created_at = thời điểm nhận request)
-    S->>H: write(order, status 0, kho NULL, username)
-    H->>DB: INSERT order_history
-    Note over S,DB: COMMIT
-    S-->>C: CreateOrderResponse
-    C-->>FE: 201 SYSS-0001
-    FE-->>U: Toast mã đơn → SCR-02
+    U->>FE: Nhập NCC ①–⑥, BNH ⑦–⑫, bấm ⑭ Lưu
+    FE->>FE: validate(form) theo C-01
+    alt fieldErrors ≠ ∅
+        FE-->>U: Lỗi dưới field (SYSS-0003 → 0007, 0011)
+    else fieldErrors = ∅
+        FE->>C: POST /api/orders {supplier, receiver}
+        C->>C: @Valid CreateOrderRequest (OrderInputValidator)
+        alt errors ≠ ∅
+            C-->>FE: 400 SYSS-0002 + errors[]
+            FE-->>U: Lỗi dưới field
+        else errors = ∅
+            C->>S: create(req, username)
+            Note over S,DB: BEGIN
+            S->>G: next(today, 1)
+            G->>DB: Q-CR-1 UPSERT order_sequence +1 RETURNING last_value
+            DB-->>G: seq
+            alt seq > 99999
+                G-->>S: throw BusinessException(SYSS-0010)
+                Note over S,DB: ROLLBACK
+                S-->>C: throw BusinessException(SYSS-0010)
+                C-->>FE: 400 SYSS-0010
+                FE-->>U: Alert SYSS-0010
+            else seq ≤ 99999
+                G-->>S: DH-yyMMdd-XXXXX
+                S->>DB: Q-CR-2 INSERT orders (status 0, created_at = now)
+                S->>H: write(order, status 0, kho NULL, username)
+                H->>DB: Q-CR-3 INSERT order_history
+                Note over S,DB: COMMIT
+                S-->>C: CreateOrderResponse
+                C-->>FE: 201 SYSS-0001 + data
+                FE-->>U: Toast mã đơn, về SCR-02
+            end
+        end
+    end
