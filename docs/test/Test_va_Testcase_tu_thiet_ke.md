@@ -125,3 +125,30 @@ Prototype Java 21 + Apache POI 5.4.1 + ZXing 3.5.3 (`WmsExcel.java`) đọc/ghi 
 | IM-06 | Import 1.000 dòng hợp lệ | Ghi bằng `JdbcTemplate.batchUpdate` (10 lô × 100); 1.000 đơn + 1.000 dòng lịch sử; < 3 giây | Chờ bước 7 |
 | IM-07 | Lỗi ở dòng thứ 900 khi ghi (giả lập) | Rollback toàn bộ, 0 đơn, `order_sequence` không tăng | Chờ bước 7 |
 
+
+## 5. Report – giá trị biên khoảng thời gian và số kho (đầu vào task 6.1; nguồn: thiết kế 2.5.8, API-12/13, Q-09, Q-16)
+
+Quy tắc chung: "cách nhau tối đa" = hiệu giữa 2 đầu. Theo ngày: `to − from ≤ 15` (tối đa 16 ngày dữ liệu). Theo tháng: `(năm×12 + tháng)` chênh ≤ 12 (tối đa 13 tháng dữ liệu).
+
+| # | Kiểu | Từ | Đến | Kho | Kết quả mong đợi |
+|---|---|---|---|---|---|
+| RB-01 | Ngày | 01/12/2026 | 01/12/2026 | 1 | Hợp lệ, 1 ngày dữ liệu |
+| RB-02 | Ngày | 01/12/2026 | 15/12/2026 | 1 | Hợp lệ (chênh 14) |
+| RB-03 | Ngày | 01/12/2026 | 16/12/2026 | 1 | Hợp lệ (chênh 15, biên trên, 16 ngày dữ liệu) |
+| RB-04 | Ngày | 01/12/2026 | 17/12/2026 | 1 | SYSS-0010 "Giá trị vượt quá quy định 15 ngày" (chênh 16) |
+| RB-05 | Ngày | 20/11/2026 | 05/12/2026 | 1 | Hợp lệ (qua tháng, chênh 15) |
+| RB-06 | Ngày | 22/12/2026 | 07/01/2027 | 1 | SYSS-0010 (qua năm, chênh 16) |
+| RB-07 | Ngày | 02/12/2026 | 01/12/2026 | 1 | SYSS-0013 |
+| RB-08 | Tháng | 12/2026 | 12/2026 | 1 | Hợp lệ, 1 tháng dữ liệu |
+| RB-09 | Tháng | 01/2026 | 12/2026 | 1 | Hợp lệ (chênh 11) |
+| RB-10 | Tháng | 01/2026 | 01/2027 | 1 | Hợp lệ (chênh 12, biên trên, 13 tháng dữ liệu) |
+| RB-11 | Tháng | 01/2026 | 02/2027 | 1 | SYSS-0010 "Giá trị vượt quá quy định 12 tháng" (chênh 13) |
+| RB-12 | Tháng | 12/2025 | 12/2026 | 1 | Hợp lệ (qua năm, chênh 12) |
+| RB-13 | Tháng | 02/2027 | 01/2027 | 1 | SYSS-0013 |
+| RB-14 | Ngày | (trống) | 01/12/2026 | 1 | SYSS-0008 |
+| RB-15 | Ngày | 01/12/2026 | (trống) | 1 | SYSS-0009 |
+| RB-16 | Ngày | 01/12/2026 | 05/12/2026 | 10 | Hợp lệ (biên trên số kho) |
+| RB-17 | Ngày | 01/12/2026 | 05/12/2026 | 11 | SYSS-0010 "Giá trị vượt quá quy định 10 kho" |
+| RB-18 | Ngày | 01/12/2026 | 05/12/2026 | 0 | SYSS-0011 |
+
+Chạy mỗi case cho cả Report01 (API-12) và Report02 (API-13); validate ở FE và BE phải cho cùng kết quả.

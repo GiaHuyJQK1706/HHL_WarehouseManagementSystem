@@ -5,22 +5,40 @@ sequenceDiagram
     participant C as AuthController
     participant S as AuthService
     participant DB as PostgreSQL
-    U->>FE: Nhập username, mật khẩu, mã kho → Đăng nhập
-    FE->>FE: Validate bắt buộc / độ dài (SYSS-0011, 0003)
-    FE->>C: POST /api/auth/login
-    C->>S: login(req) (Bean Validation)
-    S->>DB: SELECT users WHERE username = ?
-    alt Không có user
-        S-->>C: BusinessException SYSS-2000 (401)
-    else Có user
-        S->>S: BCrypt.matches(password, hash)
-        S->>DB: SELECT kho của user (user_warehouse ⨝ warehouse)
-        alt Sai mật khẩu hoặc mã kho không thuộc user
-            S-->>C: BusinessException SYSS-2001 (401)
-        else Hợp lệ
-            S->>S: Ký JWT {sub, uid, wh, exp = 8h}
-            S-->>C: LoginResponse
+    U->>FE: Nhập ①②③, bấm Đăng nhập
+    FE->>FE: validate(form) theo C-01
+    alt fieldErrors ≠ ∅
+        FE-->>U: Lỗi dưới field (SYSS-0011 / 0003)
+    else fieldErrors = ∅
+        FE->>C: POST /api/auth/login {username, password, warehouseCode}
+        C->>C: @Valid LoginRequest
+        alt errors ≠ ∅
+            C-->>FE: 400 SYSS-0002 + errors[]
+            FE-->>U: Lỗi dưới field
+        else errors = ∅
+            C->>S: login(req)
+            Note over S,DB: BEGIN (readOnly)
+            S->>DB: Q-LG-1 SELECT users WHERE username = ?
+            DB-->>S: user
+            alt user = null
+                S-->>C: throw BusinessException(SYSS-2000)
+                C-->>FE: 401 SYSS-2000
+                FE-->>U: Alert ⑤ SYSS-2000
+            else user ≠ null
+                S->>DB: Q-LG-2 SELECT kho của user (user_warehouse ⨝ warehouse)
+                DB-->>S: managedWarehouses
+                alt !BCrypt.matches(password) ∨ warehouseCode ∉ managedWarehouses
+                    S-->>C: throw BusinessException(SYSS-2001)
+                    C-->>FE: 401 SYSS-2001
+                    FE-->>U: Alert ⑤ SYSS-2001
+                else mật khẩu đúng ∧ warehouseCode ∈ managedWarehouses
+                    S->>S: JwtEncoder.encode(sub, uid, wh, exp = now + 8h)
+                    S-->>C: LoginResponse
+                    C-->>FE: 200 SYSS-0001 + data
+                    FE->>FE: Lưu token (Pinia + sessionStorage)
+                    FE-->>U: Mở ?redirect hoặc SCR-02
+                end
+            end
+            Note over S,DB: END
         end
     end
-    C-->>FE: JSON chuẩn
-    FE->>FE: Lưu token (Pinia + sessionStorage) → /orders hoặc ?redirect

@@ -1,0 +1,16 @@
+flowchart TB
+    S(["SCR-02: bấm ⑨ Điều phối"]):::u --> C{{"Hộp xác nhận<br/>Chạy điều phối đơn hàng mới?"}}:::dec
+    C -- "Hủy" --> X(["Đóng, không gọi API"]):::fe
+    C -- "① Chạy điều phối" --> A["POST /api/dispatch/run<br/>(nút khóa + loading)"]:::api
+    A --> R{{"Kết quả BE"}}:::dec
+    R -- "200, total = 0" --> R0["② Không có đơn hàng mới cần điều phối"]:::ok
+    R -- "200, total > 0" --> R1["② Đã xếp kho X/Y đơn<br/>+ số đơn chưa có kho trống"]:::ok
+    R -- "409 lượt khác đang chạy" --> R2["② Đang có lượt điều phối khác chạy,<br/>vui lòng thử lại sau."]:::err
+    R -- "5xx" --> R3["Toast SYSS-0002"]:::err
+    R0 & R1 & R2 & R3 --> CL["Đóng dialog"]:::u --> RL(["SCR-02 tìm lại với điều kiện đang có"]):::ok
+    classDef u fill:#e8f0fb,stroke:#3b6db3,color:#14325c
+    classDef fe fill:#f4f4f1,stroke:#9a978e
+    classDef api fill:#fff3e0,stroke:#e08a1e
+    classDef ok fill:#e9f6ec,stroke:#3aa55a
+    classDef err fill:#fdecec,stroke:#c53030
+    classDef dec fill:#fff7e6,stroke:#e0a526

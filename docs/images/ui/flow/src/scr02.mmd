@@ -1,0 +1,25 @@
+flowchart TB
+    S(["Mở /orders"]):::fe --> L0["GET /api/warehouses (20 kho cho ④)<br/>④ mặc định = kho đăng nhập"]:::api --> L1["GET /api/orders (trang 1, 10 dòng)"]:::api --> T["⑫ Bảng danh sách + ⑬ phân trang"]:::fe
+    T --> ACT{{"Người dùng chọn hành động"}}:::dec
+    ACT -- "Nhập ①②, chọn ③④,<br/>bấm ⑤ Tìm / Enter" --> V{{"FE: ① ≤ 15, ② chỉ số ≤ 11?"}}:::dec
+    V -- "Sai" --> E1["Lỗi dưới field<br/>SYSS-0003 / SYSS-0004"]:::err --> T
+    V -- "Đúng" --> L1
+    ACT -- "⑥ Xóa điều kiện" --> RS["Trả ①–④ về mặc định"]:::u --> L1
+    ACT -- "Đổi trang / số dòng ⑬" --> L1
+    ACT -- "Bấm mã đơn" --> D(["SCR-04 Chi tiết"]):::ok
+    ACT -- "⑦ + Tạo đơn" --> C(["SCR-03 Tạo đơn"]):::ok
+    ACT -- "⑧ Import" --> IM(["POP-01 Import"]):::ok
+    ACT -- "⑨ Điều phối" --> DL(["DLG-01 Điều phối"]):::ok
+    ACT -- "⑪ Tick chọn đơn" --> CK{{"Đơn trạng thái 1/3<br/>và chưa đủ 10?"}}:::dec
+    CK -- "Không" --> E2["Checkbox khóa / SYSS-0010"]:::err --> T
+    CK -- "Có" --> SEL["Giữ lựa chọn khi đổi trang<br/>⑩ hiện n/10"]:::u
+    SEL --> LB["Bấm ⑩ Xuất nhãn → POST /api/labels"]:::api
+    LB --> LR{{"Kết quả"}}:::dec
+    LR -- "200" --> F(["Tải Labels_yyyyMMdd.xlsx"]):::ok
+    LR -- "SYSS-1100 / 0014 / 0010" --> E3["Alert lỗi, không xuất đơn nào (Q-11, Q-15)"]:::err --> T
+    classDef u fill:#e8f0fb,stroke:#3b6db3,color:#14325c
+    classDef fe fill:#f4f4f1,stroke:#9a978e
+    classDef api fill:#fff3e0,stroke:#e08a1e
+    classDef ok fill:#e9f6ec,stroke:#3aa55a
+    classDef err fill:#fdecec,stroke:#c53030
+    classDef dec fill:#fff7e6,stroke:#e0a526

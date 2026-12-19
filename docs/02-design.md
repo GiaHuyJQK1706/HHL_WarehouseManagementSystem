@@ -1,30 +1,73 @@
 # Thiết kế hệ thống WMS – Mục 2.1 đến 2.11
 
-Các điểm mơ hồ của SRS được xử lý theo giả định ở mục 1.7 (Q-01 → Q-14) của tài liệu phân tích yêu cầu. Mentor đã đồng ý áp dụng các giả định này (review 15/12/2026).
+Các điểm mơ hồ của SRS được xử lý theo giả định ở mục 1.7 (Q-01 → Q-17) của tài liệu phân tích yêu cầu. Mentor đã đồng ý áp dụng các giả định này (review 15/12/2026). Ký hiệu **[GĐ]** đánh dấu điểm là giả định của thiết kế, SRS không quy định; khi code và test vẫn áp dụng như quy tắc bắt buộc (ví dụ mail hoàn hàng luôn gửi BNH trước, NCC sau).
 
 ## 2.1 Thiết kế kiến trúc tổng thể
 
 ### 2.1.1 Sơ đồ kiến trúc
 
-![Kiến trúc tổng thể](images/2.1-architecture.png)
+![Kiến trúc tổng thể và tương tác giữa các thành phần](images/2.1-architecture.png)
 
-Hệ thống theo mô hình **3 tầng**: SPA (Vue 3) gọi **REST API** (Spring Boot) qua HTTPS, Backend đọc/ghi **PostgreSQL**. Ba thành phần phụ trợ chạy trong cùng Backend: **Scheduler** (2 batch), **Mail** (gửi qua SMTP) và **File** (đọc/ghi Excel theo template). Backend là một khối duy nhất (modular monolith), chia package theo chức năng, đủ cho quy mô 1 thực tập sinh và dễ tách sau này.
+Hệ thống theo mô hình **3 tầng**: Vue 3 SPA **chạy trong trình duyệt** (Nginx chỉ phục vụ file tĩnh và chuyển tiếp `/api/**`), Backend Spring Boot cung cấp **REST API**, dữ liệu lưu ở **PostgreSQL**. Backend là một khối duy nhất (modular monolith) chia package theo chức năng. Trong Backend, request đi **một chiều** Security → Controller → Service → Repository; Scheduler, Excel và Mail là thành phần phụ trợ chạy cùng tiến trình. Chỉ Nginx mở ra ngoài, BE và DB chỉ truy cập trong mạng Docker.
+
+**Bảng tương tác (theo số trên sơ đồ)**
+
+| # | Từ → Đến | Cách giao tiếp | Dữ liệu trao đổi | Khi nào |
+|---|---|---|---|---|
+| 1 | Trình duyệt → Nginx | HTTPS GET | `index.html`, JS, CSS của SPA | Mở web lần đầu, tải lại trang |
+| 2 | API client (Axios) → Nginx | HTTPS, REST `/api/**`, header `Authorization: Bearer <JWT>` (trừ đăng nhập) | JSON; `multipart/form-data` khi import | Mọi thao tác trên SCR-01 → SCR-05 |
+| 3 | Nginx → trình duyệt (phản hồi) | HTTPS | JSON `{code, message, data, errors}` hoặc file `.xlsx` (stream). 401 → FE xóa token, về `/login?redirect=…` | Kết thúc mỗi request |
+| 4 | Nginx → Security Filter (BE) | HTTP nội bộ `proxy_pass wms-be:8080`, giữ nguyên header và body | Request gốc | Mọi request `/api/**` |
+| 5 | Security Filter → Controller | Gọi trong JVM | `CurrentUser(uid, username, wh)` lấy từ JWT | Token hợp lệ hoặc API `permitAll`. Sai/thiếu token → trả 401 SYSS-0002 ngay, không vào Controller |
+| 6 | Controller → Service | Gọi Java | DTO đã validate + `username` (ghi `created_by`, `performed_by`) | Sau Bean Validation. DTO sai → 400 + `errors[]`, không vào Service |
+| 7 | Service → Repository | Gọi Java trong transaction `@Transactional` | Entity, tham số truy vấn | Mỗi nghiệp vụ; lỗi nghiệp vụ → `BusinessException` → rollback → `GlobalExceptionHandler` trả mã SYSS |
+| 8 | Repository → PostgreSQL | JDBC qua HikariCP | SQL (JPA, `JdbcTemplate`, native SQL), `FOR UPDATE`, advisory lock | Mọi đọc/ghi dữ liệu |
+| 9 | Service → Excel | Gọi Java | Đọc file upload (import); ghi workbook từ template classpath, trả stream (file lỗi, nhãn, report) | F-04, F-07, F-10 |
+| 10 | ReturnService → Mail → SMTP | SMTP qua `JavaMailSender` | 2 mail text/plain UTF-8: BNH trước, NCC sau [GĐ] | BATCH-02, **sau khi** transaction cập nhật đơn đã commit (AD-07) |
+| 11 | Scheduler → Service | Gọi Java theo cron, không qua HTTP, không cần token | `runAt`, người thực hiện = `system` | BATCH-01 mỗi 20 phút, BATCH-02 mỗi giờ 10:00 → 22:00. Nút thủ công API-10 gọi cùng `DispatchService` qua HTTP |
+| 12 | Điện thoại/máy quét → Nginx | HTTPS GET `/orders/{mã đơn}` (link trong QR) | — | Nginx trả SPA, router mở SCR-04; chưa đăng nhập thì về `/login?redirect=/orders/{mã đơn}` rồi quay lại |
+| 13 | Config (Flyway) → PostgreSQL | JDBC | Migration V1 → V3 | Khi BE khởi động, trước khi nhận request. Profile `prod` kiểm tra biến môi trường trước (2.1.6) |
+
+**Luồng xử lý một request API** (áp dụng cho mọi API trừ tải file tĩnh; chi tiết từng chức năng ở 2.7). Mọi phản hồi đều đi ngược qua Nginx về trình duyệt.
+
+![Luồng xử lý một request API](images/2.1-request-flow.png)
+
+Ở môi trường dev, FE chạy bằng Vite dev server (`:5173`) và proxy `/api` sang `localhost:8080` thay cho Nginx, nên không cần cấu hình CORS.
 
 ### 2.1.2 Thành phần và trách nhiệm
 
 | Thành phần | Công nghệ | Trách nhiệm |
 |---|---|---|
-| Frontend (SPA) | Vue 3 (Composition API, TS), Vite, Vue Router, Pinia, Axios, Element Plus | 6 màn hình + 2 popup (mục 2.4); validate phía client; lưu JWT; tải file Excel trả về |
-| Web server | Nginx | Phục vụ file tĩnh FE; reverse proxy `/api/**` sang BE; HTTPS |
+| Frontend (SPA) | Vue 3 (Composition API, TS), Vite, Vue Router, Pinia, Axios, Element Plus | Chạy trong trình duyệt. 5 màn hình (SCR-01 → SCR-05) + 2 popup (POP-01, POP-02) + 1 dialog xác nhận (DLG-01) theo 2.4.1; validate phía client; lưu JWT trong Pinia + `sessionStorage`; router guard; tải file Excel trả về |
+| Web server | Nginx (container `wms-fe`) | Phục vụ file tĩnh FE (route lạ trả `index.html`); reverse proxy `/api/**` sang BE; kết thúc HTTPS; header bảo mật |
 | Security | Spring Security + OAuth2 Resource Server (JWT HS256, Nimbus), BCrypt | Đăng nhập 3 trường (SYSS-2000/2001); token chứa `username` + `warehouseCode`; mọi API trừ `/api/auth/login` phải có token |
 | Controller | Spring Web MVC, Bean Validation | Nhận/validate DTO, trả JSON chuẩn hoặc stream file |
 | Service | Spring `@Transactional` | Nghiệp vụ: tạo/import đơn, điều phối, xác nhận giao, hoàn hàng, nhãn, báo cáo; ghi `order_history` cho mọi lần đổi trạng thái |
-| Repository | Spring Data JPA (Hibernate), HikariCP | Truy cập 8 bảng; query động cho danh sách (Specification) và native SQL cho báo cáo |
+| Repository | Spring Data JPA (Hibernate), `JdbcTemplate`, HikariCP | Truy cập 8 bảng; query động cho danh sách (Specification), batch insert khi import, native SQL cho báo cáo |
 | Scheduler | `@Scheduled` + PostgreSQL advisory lock | BATCH-01 Điều phối `0 */20 * * * *`; BATCH-02 Hoàn hàng `0 0 10-22 * * *` (zone Asia/Ho_Chi_Minh); ghi `batch_log` |
 | File | Apache POI, ZXing | Đọc import + sinh file lỗi; nhãn A5 (Code128 + QR); Report01/02 theo template |
 | Mail | Spring Boot Mail (JavaMailSender) | 2 mẫu mail hoàn hàng (BNH, NCC); gửi sau khi commit; lỗi chỉ ghi log |
-| Database | PostgreSQL + Flyway | Schema + seed theo version (V1–V3); `pg_trgm` cho tìm kiếm tương đối |
-| SMTP | Mailpit (dev), SMTP công ty (prod) | Nhận mail từ BE |
+| Database | PostgreSQL 18 + Flyway | Schema + seed theo version (V1–V3); `pg_trgm` cho tìm kiếm tương đối; advisory lock cho batch |
+| SMTP | Mailpit (dev), GreenMail (test), SMTP công ty (prod) | Nhận mail hoàn hàng từ BE |
+
+#### 2.1.2.1 System Context Diagram (C4 – mức 1)
+
+![System Context Diagram](images/2.1-context.png)
+
+Sơ đồ coi WMS là **một hộp đen** và chỉ thể hiện ai/hệ thống nào tương tác với nó, bằng **hành động** gì:
+
+| Tác nhân / hệ thống | Loại | Hành động với WMS | WMS trả lại / gửi đi |
+|---|---|---|---|
+| Nhân viên kho (User) | Người dùng | A1 Đăng nhập · A2 Tạo đơn · A3 Import đơn · A4 Tra cứu · A5 Xem chi tiết / quét QR · A6 Điều phối thủ công · A7 Xuất nhãn · A8 Xác nhận giao · A9 Xuất report | Màn hình kết quả, mã SYSS, file Excel (nhãn, report, file lỗi import) |
+| Bộ lập lịch (System-Batch) | Tác nhân tự động (chạy trong BE) | B1 Điều phối mỗi 20 phút · B2 Hoàn hàng mỗi giờ 10:00 → 22:00 | Cập nhật trạng thái đơn, `batch_log` |
+| Mail Server (SMTP) | Hệ thống bên ngoài | Nhận mail từ WMS (M1) | — |
+| Người nhận (BNH), Nhà cung cấp (NCC) | Người bên ngoài, không dùng WMS | Nhận mail thông báo hoàn hàng qua Mail Server | — |
+
+#### 2.1.2.2 Container Diagram (C4 – mức 2)
+
+![Container Diagram](images/2.1-container.png)
+
+Sơ đồ mở WMS thành các container (Web App, Nginx, Backend API, Database) và lần theo **từng hành động** A1 → A9, B1, B2 của System Context Diagram: màn hình nào → API nào → module nào trong Backend → bảng nào trong DB → hệ thống ngoài nào. Module là cặp Controller + Service cùng chức năng (package ở 2.1.4). Sơ đồ 2.1.1 bổ sung phần bên trong từng container (Security, Common, Config, Excel, Mail).
 
 ### 2.1.3 Quyết định kiến trúc chính
 
@@ -36,7 +79,7 @@ Hệ thống theo mô hình **3 tầng**: SPA (Vue 3) gọi **REST API** (Spring
 | AD-04 | Cập nhật sức chứa (BR-05, BR-06, BR-08) | Luôn cập nhật **theo chênh lệch**, không ghi đè giá trị tuyệt đối: trừ `available = available − n` (điều kiện `available ≥ n`), cộng `available = LEAST(capacity, available + 1)`. Khóa dòng `warehouse` (`SELECT … FOR UPDATE`) trong cùng transaction với việc đổi trạng thái đơn; CHECK `0 ≤ available ≤ capacity` ở DB | Lượt +1 từ xác nhận giao / hoàn hàng chạy cùng lúc với điều phối không bị mất |
 | AD-05 | Sinh mã đơn | Bảng `order_sequence` + `INSERT ... ON CONFLICT DO UPDATE ... RETURNING` | Nguyên tử, không trùng khi tạo đồng thời; reset theo ngày |
 | AD-06 | Import all-or-nothing | Validate toàn bộ file trước, rồi lưu trong 1 transaction; có lỗi thì không ghi DB và trả file lỗi | NFR-02 |
-| AD-07 | Mail (NFR-07) | BATCH-02 xử lý từng đơn theo ngày giao tăng dần: chuyển trạng thái 4 + ghi lịch sử, sau đó mới gửi mail, **BNH trước rồi NCC**. T1 (đơn + lịch sử + sức chứa) chạy bằng `TransactionTemplate`; sau khi T1 commit mới gửi mail **tuần tự trên cùng thread** (2.9.3). Lỗi chỉ ghi log + tăng `batch_log.error_count` | Q-08: lỗi mail không rollback đơn |
+| AD-07 | Mail (NFR-07) | BATCH-02 xử lý từng đơn theo ngày giao tăng dần: chuyển trạng thái 4 + ghi lịch sử, sau đó mới gửi mail, **BNH trước rồi NCC** [GĐ: SRS không quy định thứ tự giữa 2 mail]. T1 (đơn + lịch sử + sức chứa) chạy bằng `TransactionTemplate`; sau khi T1 commit mới gửi mail **tuần tự trên cùng thread** (2.9.3). Thiếu email → tăng `batch_log.skipped_count`; gửi lỗi → tăng `batch_log.error_count`; cả hai chỉ ghi log WARN | Q-08: lỗi mail không rollback đơn |
 | AD-08 | File sinh ra | Stream thẳng về trình duyệt, không lưu trên server; template đặt trong `classpath:/templates/excel/` | Không cần file storage, không phát sinh dọn file |
 | AD-09 | Múi giờ | DB lưu `TIMESTAMPTZ`; JVM, Jackson, cron và `order_sequence.seq_date` dùng `Asia/Ho_Chi_Minh` | Ngày trong mã đơn, report theo ngày VN |
 | AD-10 | Link QR | `${app.public-url}/orders/{orderCode}`, cấu hình theo môi trường. Profile `prod` **không khởi động** nếu `app.public-url` trống, không phải `https://` hoặc chứa `localhost`/`127.0.0.1` (2.1.6) | QR in ra giấy không sửa được, phải chặn cấu hình sai trước khi in |
@@ -44,15 +87,19 @@ Hệ thống theo mô hình **3 tầng**: SPA (Vue 3) gọi **REST API** (Spring
 ### 2.1.4 Cấu trúc source code
 
 ```
-backend/src/main/java/.../wms/
+backend/src/main/java/com/hhl/wms/
 ├─ config/        SecurityConfig, JwtConfig, AppProperties, SchedulingConfig, MailConfig
 ├─ common/        ApiResponse, ErrorCode(SYSS), BusinessException, GlobalExceptionHandler,
-│                 OrderCodeGenerator, OrderHistoryWriter, DistanceUtil(Haversine)
+│                 OrderInputValidator, OrderCodeGenerator, OrderHistoryWriter
 ├─ controller/    AuthController, OrderController, ImportController, LabelController,
 │                 DispatchController, ReportController, MasterDataController
 ├─ service/       AuthService, OrderService, ImportService, LabelService, DeliveryService,
-│                 DispatchService, ReturnService, ReportService, MailService
-├─ batch/         DispatchJob, ReturnJob, BatchLockService
+│                 DispatchService, ReturnService, ReportService, WarehouseCapacityService
+├─ service/dispatch/ WarehouseSelector (chọn kho, Haversine – 2.8.4)
+├─ service/mail/  ReturnMailSender, MailTemplateRenderer,
+│                 MailGateway, SmtpMailGateway
+├─ file/          WmsExcel (POI + ZXing)
+├─ batch/         DispatchJob, ReturnJob, BatchLockService, BatchLogService
 ├─ repository/    WarehouseRepo, UserRepo, OrderRepo, OrderHistoryRepo, FailReasonRepo,
 │                 OrderSequenceRepo, BatchLogRepo
 ├─ entity/  dto/  (request/response)
@@ -64,8 +111,10 @@ backend/src/main/resources/
 
 frontend/src/
 ├─ api/ (axios client, auth, order, report)  ├─ stores/ (auth, master)
-├─ views/ (Login, OrderList, OrderCreate, OrderDetail, Report)
-├─ components/ (ImportDialog, DeliveryDialog, OrderStatusTag, AppLayout)
+├─ views/ (5 màn hình: LoginView SCR-01, OrderListView SCR-02, OrderCreateView SCR-03,
+│          OrderDetailView SCR-04, ReportView SCR-05)
+├─ components/ (ImportDialog POP-01, DeliveryDialog POP-02, OrderStatusTag, AppLayout;
+│               DLG-01 dùng ElMessageBox.confirm trong OrderListView)
 └─ router/ (route guard)
 ```
 
@@ -77,15 +126,25 @@ frontend/src/
 | Dữ liệu | `spring-boot-starter-data-jpa`, `postgresql`, `spring-boot-starter-flyway` + `flyway-database-postgresql` | Boot 4 cần starter Flyway riêng. Ghi nhiều dòng (import) dùng `JdbcTemplate.batchUpdate` (2.7.4) |
 | File | `poi-ooxml`, `com.google.zxing:core` + `javase` | Excel A5, margin, ảnh barcode/QR |
 | Mail | `spring-boot-starter-mail` | Mailpit ở dev |
+| Vận hành | `spring-boot-starter-actuator` | Chỉ mở `/actuator/health` (health của mail tắt để SMTP sập không làm BE DOWN, Q-08) |
 
 ### 2.1.6 Mô hình triển khai (docker-compose)
 
 | Service | Image | Cổng | Ghi chú |
 |---|---|---|---|
-| `wms-db` | `postgres:18` (cố định major) | 5432 | Volume gắn vào `/var/lib/postgresql` (từ bản 18 image lưu dữ liệu ở `/var/lib/postgresql/18/docker`). Flyway chạy khi BE khởi động. Testcontainers ở UT/IT dùng **cùng image** `postgres:18`. Nâng major = việc riêng (dump/restore hoặc `pg_upgrade`) |
-| `wms-be` | `eclipse-temurin:21-jre` + jar | 8080 | Biến môi trường: `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `MAIL_*`, `APP_PUBLIC_URL`, `TZ=Asia/Ho_Chi_Minh` |
-| `wms-fe` | `nginx:stable` + bản build Vite | 80/443 | Proxy `/api` → `wms-be:8080`; header bảo mật (2.11.4) |
-| `mailpit` (dev) | `axllent/mailpit` | 1025 / 8025 | Xem mail hoàn hàng trên web |
+| `wms-db` | `postgres:18` | 5432 | Volume gắn vào `/var/lib/postgresql` (từ bản 18 image lưu dữ liệu ở `/var/lib/postgresql/18/docker`). Flyway chạy khi BE khởi động. Testcontainers ở UT/IT dùng **cùng image** `postgres:18`. Nâng major = việc riêng (dump/restore hoặc `pg_upgrade`) |
+| `wms-be` | `eclipse-temurin:21-jre` + jar (build: `eclipse-temurin:21-jdk` + Maven Wrapper) | 8080 | Biến môi trường: `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `MAIL_*`, `APP_PUBLIC_URL`, `TZ=Asia/Ho_Chi_Minh` |
+| `wms-fe` | `nginx:1.30` + bản build Vite (build: `node:22`) | 443 (prod) · 8081 (compose dev) | Proxy `/api` → `wms-be:8080`; header bảo mật (2.11.4) |
+| `mailpit` (dev) | `axllent/mailpit:v1.35.1` | 1025 / 8025 | Xem mail hoàn hàng trên web |
+
+**Quy tắc version image (áp dụng cho task 4.3 và 8.2 của Schedule)**
+
+| # | Quy tắc | Lý do |
+|---|---|---|
+| VI-01 | **Không dùng tag trôi** `latest`, `stable`, `mainline`. Mọi image ghi version cố định trong `docker-compose.yml`, `Dockerfile` và Testcontainers | Mỗi lần pull, tag trôi có thể nhảy sang major mới: volume PostgreSQL không đọc được (từ bản 18 đổi cả đường dẫn dữ liệu), Flyway và `pg_trgm` có thể đổi hành vi |
+| VI-02 | PostgreSQL cố định **major 18** (`postgres:18`) giống nhau ở dev (compose), test (Testcontainers) và prod (8.2). Khi bàn giao, ghi lại bản vá đang chạy (ví dụ 18.7) vào biên bản deploy | Bản vá (18.x) chỉ sửa lỗi, không đổi định dạng dữ liệu; đổi major mới phải dump/restore hoặc `pg_upgrade`. Chọn 18 thay vì 17 vì bước 4 đã dựng và chạy test trên 18 |
+| VI-03 | Nginx dùng nhánh stable có số version (`nginx:1.30`), Java `21`, Node `22`, Mailpit `v1.35.1` | Cùng một bản build cho mọi môi trường |
+| VI-04 | Nâng version image là **một task riêng**: đổi tag ở cả 3 nơi (compose, Dockerfile, Testcontainers) cùng một commit, chạy lại UT/IT, Flyway trên DB trống, smoke test 2.3.5 rồi mới deploy | Tránh lệch version giữa dev/test/prod |
 
 Chỉ chạy **1 instance BE** ở giai đoạn này; advisory lock (AD-03) vẫn đúng nếu sau này chạy nhiều instance.
 
@@ -223,8 +282,8 @@ Mã kho, tên kho, địa chỉ kho hiển thị ở danh sách và chi tiết l
 | started_at / finished_at | TIMESTAMPTZ | N / Y | | |
 | total_count | INTEGER | N | 0 | Số đơn lấy ra (≤ 100) |
 | success_count | INTEGER | N | 0 | Số đơn xử lý thành công |
-| skipped_count | INTEGER | N | 0 | DISPATCH: đơn không còn kho trống |
-| error_count | INTEGER | N | 0 | RETURN: số mail gửi lỗi |
+| skipped_count | INTEGER | N | 0 | DISPATCH: số đơn không còn kho trống (giữ trạng thái 0) · RETURN: số mail bỏ qua do BNH/NCC không có email |
+| error_count | INTEGER | N | 0 | DISPATCH: luôn 0 · RETURN: số mail gửi lỗi (SMTP lỗi, sai hộp thư) |
 | message | TEXT | Y | | Thông tin lỗi/ghi chú |
 
 ### 2.2.3 Index
@@ -249,58 +308,25 @@ Mã kho, tên kho, địa chỉ kho hiển thị ở danh sách và chi tiết l
 
 DDL đầy đủ ở `docs/db/migration/V1__init_schema.sql` (khi dựng khung dự án ở bước 4 thì chép vào `backend/src/main/resources/db/migration/`).
 
-### 2.2.5 SQL nghiệp vụ chính (dùng cho Detail Design 2.7–2.8)
+### 2.2.5 SQL nghiệp vụ chính (chỉ tham chiếu)
 
-```sql
--- (1) Sinh số thứ tự mã đơn – nguyên tử, an toàn khi tạo đồng thời
-INSERT INTO order_sequence (seq_date, last_value) VALUES (:today, 1)
-ON CONFLICT (seq_date) DO UPDATE
-   SET last_value = order_sequence.last_value + 1, updated_at = now()
-RETURNING last_value;              -- > 99999 => vi phạm CHECK => báo lỗi (Q-06)
--- order_code = 'DH-' || to_char(:today,'YYMMDD') || '-' || lpad(last_value::text, 5, '0')
+SQL nghiệp vụ chỉ viết **một nơi duy nhất** là Detail Design (2.7 → 2.9), mỗi câu có mã `Q-xx-n`. Mục này chỉ là mục lục để tra nhanh; khi code, lấy SQL đúng theo mã ở mục được dẫn, không chép lại ở đây để tránh hai bản lệch nhau.
 
--- (2) Khóa chống chạy trùng điều phối (batch + nút thủ công dùng chung key)
-SELECT pg_try_advisory_xact_lock(hashtext('WMS_DISPATCH'));   -- false => ghi batch_log SKIPPED
-
--- (3) BATCH-01: lấy đơn + đọc số chỗ trống, chọn kho trong bộ nhớ (đếm n đơn/kho)
-SELECT id, receiver_lat, receiver_lon FROM orders
- WHERE status = 0 ORDER BY created_at, id LIMIT 100 FOR UPDATE SKIP LOCKED;
-SELECT id, code, latitude, longitude, available FROM warehouse WHERE available > 0 ORDER BY code;
--- Cuối lượt, với từng kho đã nhận n đơn: khóa dòng + trừ theo chênh lệch (BR-05)
-SELECT available FROM warehouse WHERE id = :whId FOR UPDATE;
-UPDATE warehouse SET available = available - :n, updated_at = now()
- WHERE id = :whId AND available >= :n;
--- Chỉ điều phối làm giảm available và đã giữ advisory lock, nên điều kiện available >= n luôn đúng
-
--- (3b) Cộng 1 chỗ: giao thành công (1/3→2) và BATCH-02 hoàn hàng (3→4) (BR-06)
-SELECT available FROM warehouse WHERE id = :whId FOR UPDATE;
-UPDATE warehouse SET available = LEAST(capacity, available + 1), updated_at = now() WHERE id = :whId;
-
--- (4) Danh sách đơn (tìm tương đối + lọc + phân trang 10)
-SELECT o.*, w.code AS wh_code, w.name AS wh_name
-  FROM orders o LEFT JOIN warehouse w ON w.id = o.warehouse_id
- WHERE (:kw IS NULL OR o.order_code ILIKE '%'||:kw||'%')
-   AND (:phone IS NULL OR o.supplier_phone LIKE '%'||:phone||'%' OR o.receiver_phone LIKE '%'||:phone||'%')
-   AND (:statuses IS NULL OR o.status = ANY(:statuses))
-   AND (:whIds IS NULL OR o.warehouse_id = ANY(:whIds))
- ORDER BY o.created_at DESC, o.id DESC LIMIT 10 OFFSET :offset;
-
--- (5) Report01: số đơn lưu kho theo kho, theo ngày ('day') hoặc tháng ('month')
-SELECT w.code, date_trunc(:unit, o.stored_at AT TIME ZONE 'Asia/Ho_Chi_Minh') AS period, count(*)
-  FROM orders o JOIN warehouse w ON w.id = o.warehouse_id
- WHERE o.warehouse_id = ANY(:whIds) AND o.stored_at >= :from AND o.stored_at < :toExclusive
- GROUP BY 1, 2 ORDER BY 1, 2;
-
--- (6) Report02: lượt giao thành công/thất bại và theo từng lý do
-SELECT w.code, date_trunc(:unit, h.performed_at AT TIME ZONE 'Asia/Ho_Chi_Minh') AS period,
-       count(*) FILTER (WHERE h.status = 2) AS success,
-       count(*) FILTER (WHERE h.status = 3) AS failed,
-       count(*) FILTER (WHERE h.fail_reason_code = 'LD1') AS ld1   -- ... LD2..LD5
-  FROM order_history h JOIN warehouse w ON w.id = h.warehouse_id
- WHERE h.status IN (2, 3) AND h.warehouse_id = ANY(:whIds)
-   AND h.performed_at >= :from AND h.performed_at < :toExclusive
- GROUP BY 1, 2 ORDER BY 1, 2;
-```
+| Nghiệp vụ | Mã SQL | Viết ở mục | Bảng / index chính |
+|---|---|---|---|
+| Đăng nhập, kho user quản lý | Q-LG-1, Q-LG-2 | 2.7.1 | `users`, `user_warehouse`, `uq_users_username` |
+| Danh sách đơn (đếm + trang) | Q-LS-1, Q-LS-2 | 2.7.2 | `ix_orders_wh_status_created`, `ix_orders_created`, GIN `pg_trgm` |
+| Cấp số thứ tự mã đơn (n số liên tiếp) | Q-CR-1 | 2.7.3 | `order_sequence` (UPSERT) |
+| Tạo đơn, ghi lịch sử | Q-CR-2, Q-CR-3 | 2.7.3 | `orders`, `order_history` |
+| Import: lịch sử cho N đơn | Q-IM-1 (+ Q-CR-1, Q-CR-2) | 2.7.4 | `orders`, `order_history` |
+| Điều phối (khóa, lấy đơn, đọc kho, xếp, trừ chỗ) | Q-DP-1 → Q-DP-5 | **2.8.5** (2.7.5 chỉ mô tả luồng API) | `ix_orders_batch_dispatch`, `warehouse` |
+| Chọn kho (Haversine) | `WarehouseSelector.distanceKm` | **2.8.4** | — (tính trong bộ nhớ) |
+| Chi tiết đơn + lịch sử | Q-DT-1, Q-DT-2 | 2.7.6 | `uq_orders_code`, `ix_history_order` |
+| Xuất nhãn | Q-LB-1 | 2.7.7 | `uq_orders_code` |
+| Xác nhận giao, cộng chỗ | Q-DV-1 → Q-DV-3 | 2.7.8 | `orders`, `order_history`, `warehouse` |
+| Hoàn hàng (khóa, lấy đơn, đổi trạng thái, lịch sử, cộng chỗ) | Q-RT-0 → Q-RT-4 | **2.9.6** (2.7.9 chỉ mô tả luồng) | `ix_orders_batch_return`, `warehouse` |
+| Report01, Report02 | Q-RP-1, Q-RP-2 | 2.7.10 | `ix_orders_report_stored`, `ix_history_report_dlv` |
+| Đối soát sức chứa (vận hành) | `check_capacity.sql` | 2.2.6 | `warehouse`, `orders` |
 
 ### 2.2.6 Đối soát sức chứa (vận hành)
 
@@ -392,7 +418,7 @@ Mật khẩu lưu BCrypt cost 10 (`$2a$10$...`). Đây là mật khẩu môi tr�
 
 **Thành phần dùng chung:** `AppLayout` (header: tên user, mã kho đăng nhập, Đăng xuất; menu: Đơn hàng, Báo cáo), `OrderStatusTag` (màu theo 5 trạng thái), toast thông báo theo mã SYSS, trang 404.
 
-### 2.4.2 Screen flow
+### 2.4.2 Screen flow chung cho cả hệ thống
 
 ![Screen flow](images/2.4-screen-flow.png)
 
@@ -437,7 +463,7 @@ flowchart TB
 |---|---|
 | C-00 | **Mockup.** Ảnh trong `docs/images/ui/`, mã HTML gốc trong `docs/images/ui/src/`. Số đỏ ① ② … trên mockup ứng với cột **#** của bảng item. |
 | C-01 | **Mã lỗi.** Hiển thị dạng `SYSS-xxxx: <nội dung>`, lấy từ bảng mã SRS. Lỗi của từng field hiện ngay dưới field (viền đỏ). Lỗi chung hoặc lỗi nghiệp vụ từ BE hiện ở alert/toast. FE validate trước, BE validate lại và kết quả BE là kết quả cuối cùng. |
-| C-02 | **Mã bổ sung** (theo giả định Q-07): **SYSS-0011** Thông tin bắt buộc nhập · **SYSS-0012** File không đúng định dạng/mẫu · **SYSS-0013** Thời gian bắt đầu lớn hơn thời gian kết thúc. |
+| C-02 | **Mã bổ sung** (theo giả định Q-07, Q-15): **SYSS-0011** Thông tin bắt buộc nhập · **SYSS-0012** File không đúng định dạng/mẫu · **SYSS-0013** Thời gian bắt đầu lớn hơn thời gian kết thúc · **SYSS-0014** Đơn hàng không ở trạng thái cho phép xuất nhãn. SYSS-1101 giữ đúng nghĩa SRS, chỉ dùng cho Xác nhận giao. |
 | C-03 | **SYSS-0010** thay `<số><đơn vị tính>` bằng giới hạn thực tế, ví dụ "Giá trị vượt quá quy định 15 ngày", "… 10 kho", "… 10 đơn hàng". |
 | C-04 | **Chuỗi** được trim 2 đầu trước khi kiểm tra. Độ dài tính theo số ký tự (tiếng Việt có dấu tính 1 ký tự). Ô nhập đặt `maxlength` bằng giới hạn nên trên UI không gõ quá được; BE vẫn trả SYSS-0003 nếu nhận chuỗi quá dài (ví dụ qua import). |
 | C-05 | **Ngày giờ** hiển thị `dd/MM/yyyy HH:mm:ss` (danh sách rút gọn `dd/MM/yyyy HH:mm`), múi giờ Asia/Ho_Chi_Minh. Ô trống hiển thị "–". |
@@ -445,6 +471,7 @@ flowchart TB
 | C-07 | **Header chung** (mọi màn trừ SCR-01): tên hệ thống, menu Đơn hàng / Báo cáo, mã kho đăng nhập, username + họ tên, nút Đăng xuất (xóa token, về SCR-01). |
 | C-08 | **Nút gửi request** bị khóa và hiện loading khi đang chờ phản hồi, tránh bấm nhiều lần. |
 | C-09 | **Lỗi hệ thống** (HTTP 5xx, mất kết nối): toast "SYSS-0002: Thất bại". Lỗi 401: về SCR-01 (NV-01). |
+| C-10 | **Flow màn hình.** Mỗi màn hình/popup có 1 flow vẽ sau bảng item (nguồn `docs/images/ui/flow/src/*.mmd`). Màu: xanh dương = thao tác người dùng · cam = gọi API · vàng = điều kiện · xanh lá = kết quả thành công · đỏ = lỗi (kèm mã SYSS). Số ① ② … trùng số item trên mockup. |
 
 ### 2.5.1 SCR-01 Đăng nhập (`/login`)
 
@@ -457,6 +484,10 @@ flowchart TB
 | 3 | Mã kho | Text / String | ✔ | ≤ 10 | Tự chuyển chữ hoa (ví dụ `k-ttt` → `K-TTT`). Phải là kho thuộc quản lý của user (`user_warehouse`). | Trống → SYSS-0011 · Không thuộc user → SYSS-2001 |
 | 4 | Đăng nhập | Button (Enter cũng gửi) | | | `POST /api/auth/login`. Thành công: lưu JWT, mở `?redirect=` nếu có, nếu không thì mở SCR-02. | |
 | 5 | Thông báo lỗi | Alert | | | Hiện lỗi BE trả về. Không cho biết sai mật khẩu hay sai mã kho (cùng SYSS-2001). | SYSS-2000, SYSS-2001, SYSS-0002 |
+
+**Flow xử lý từng action**
+
+![Flow SCR-01](images/ui/flow/scr01.png)
 
 ### 2.5.2 SCR-02 Danh sách đơn hàng (`/orders`)
 
@@ -473,10 +504,14 @@ flowchart TB
 | 7 | + Tạo đơn | Button | | | Mở SCR-03. | |
 | 8 | Import | Button | | | Mở POP-01. | |
 | 9 | Điều phối | Button | | | Mở DLG-01 (mục 2.5.3). | |
-| 10 | Xuất nhãn (n/10) | Button | | 1–10 đơn | Bật khi đã chọn 1–10 đơn. `POST /api/labels` với danh sách mã đơn, tải `Labels_yyyyMMdd.xlsx`. | Quá 10 → SYSS-0010 · Đơn không tồn tại → SYSS-1100 · Đơn không ở trạng thái 1 hoặc 3 → SYSS-1101 (báo lỗi cả lần xuất, Q-11) |
+| 10 | Xuất nhãn (n/10) | Button | | 1–10 đơn | Bật khi đã chọn 1–10 đơn. `POST /api/labels` với danh sách mã đơn, tải `Labels_yyyyMMdd.xlsx`. | Quá 10 → SYSS-0010 · Đơn không tồn tại → SYSS-1100 · Đơn không ở trạng thái 1 hoặc 3 → SYSS-0014 (báo lỗi cả lần xuất, Q-11, Q-15) |
 | 11 | Chọn đơn | Checkbox (dòng + chọn tất cả trên trang) | | ≤ 10 | Giữ lựa chọn khi chuyển trang. Chỉ đơn trạng thái 1 (Lưu kho) hoặc 3 (Giao thất bại) chọn được để in nhãn (Q-11); dòng trạng thái 0, 2, 4 có checkbox bị khóa. Chọn đơn thứ 11 bị chặn và báo SYSS-0010. | SYSS-0010 |
 | 12 | Bảng danh sách | Table | | | Cột: Mã đơn (link → SCR-04), Ngày tạo, Trạng thái (tag), Mã kho, Tên kho, NCC (tên, địa chỉ, SĐT, email), BNH (tên, địa chỉ, SĐT, email), Ngày lưu kho, Ngày giao, Số lần thất bại, Ngày hoàn. Sắp xếp Ngày tạo giảm dần. Không có dữ liệu: "Không có đơn hàng phù hợp". | |
 | 13 | Phân trang | Pagination | | 10 / 20 / 50 | Mặc định 10 bản ghi/trang, hiện tổng số đơn. | |
+
+**Flow xử lý từng action**
+
+![Flow SCR-02](images/ui/flow/scr02.png)
 
 ### 2.5.3 DLG-01 Điều phối đơn hàng (trên SCR-02)
 
@@ -486,6 +521,10 @@ flowchart TB
 |---|---|---|---|---|
 | 1 | Chạy điều phối | Button trong dialog xác nhận | `POST /api/dispatch/run` (chạy giống BATCH-01: tối đa 100 đơn trạng thái 0, cũ nhất trước). Hủy thì đóng dialog. | |
 | 2 | Kết quả | Alert | Thành công: "Đã xếp kho X/Y đơn", kèm số đơn chưa có kho trống. Lượt khác đang chạy: "Đang có lượt điều phối khác chạy, vui lòng thử lại sau." Không có đơn mới: "Không có đơn hàng mới cần điều phối". Đóng dialog thì SCR-02 tìm lại với điều kiện đang có. | SYSS-0001, SYSS-0002 |
+
+**Flow xử lý từng action**
+
+![Flow DLG-01](images/ui/flow/dlg01.png)
 
 ### 2.5.4 SCR-03 Tạo đơn hàng (`/orders/new`)
 
@@ -505,6 +544,10 @@ NCC (① → ⑥) và BNH (⑦ → ⑫) có quy tắc giống nhau:
 | 14 | Lưu đơn hàng | Button | | | Validate toàn bộ form. Nếu hợp lệ thì `POST /api/orders`. Thành công: toast "SYSS-0001: Tạo đơn DH-yyMMdd-XXXXX thành công", về SCR-02. BE trả lỗi field thì hiện dưới từng field. | SYSS-0001, SYSS-0002, lỗi theo field |
 
 Mã đơn, ngày tạo, trạng thái 0 và người tạo do hệ thống sinh, không có trên form.
+
+**Flow xử lý từng action**
+
+![Flow SCR-03](images/ui/flow/scr03.png)
 
 ### 2.5.5 POP-01 Import đơn hàng (trên SCR-02)
 
@@ -526,6 +569,10 @@ Mã đơn, ngày tạo, trạng thái 0 và người tạo do hệ thống sinh,
 
 Quy tắc từng cột B → M giống item ① → ⑫ của SCR-03. Ô SĐT phải định dạng Text trong Excel để giữ số 0 đầu. Quy tắc cột **Thông tin lỗi**: mỗi loại lỗi ghi một lần, các cột lỗi liệt kê trong ngoặc, cách nhau bằng dấu phẩy; nhiều loại lỗi cách nhau bằng dấu `;`. Tên cột dùng đúng tên ở dòng tiêu đề.
 
+**Flow xử lý từng action**
+
+![Flow POP-01](images/ui/flow/pop01.png)
+
 ### 2.5.6 SCR-04 Chi tiết đơn hàng (`/orders/:orderCode`)
 
 ![SCR-04](images/ui/scr04.png)
@@ -543,6 +590,10 @@ Quy tắc từng cột B → M giống item ① → ⑫ của SCR-03. Ô SĐT ph
 
 API: `GET /api/orders/{orderCode}` (thông tin + lịch sử).
 
+**Flow xử lý từng action**
+
+![Flow SCR-04](images/ui/flow/scr04.png)
+
 ### 2.5.7 POP-02 Xác nhận giao hàng (trên SCR-04)
 
 ![POP-02](images/ui/pop02.png)
@@ -556,6 +607,10 @@ API: `GET /api/orders/{orderCode}` (thông tin + lịch sử).
 | 5 | Hủy / ✕ | Button | | | Đóng popup, không lưu. | |
 | 6 | Hộp xác nhận | Confirm | | | Nội dung "Xác nhận giao hàng thành công?" hoặc "Xác nhận giao hàng thất bại?". Đồng ý thì `POST /api/orders/{code}/delivery` `{result, failReasonCode}`. Thành công: toast SYSS-0001, đóng popup, SCR-04 tải lại. | Đơn không tồn tại → SYSS-1100 · Trạng thái khác 1/3 (vd. vừa được người khác cập nhật) → SYSS-1101 |
 
+**Flow xử lý từng action**
+
+![Flow POP-02](images/ui/flow/pop02.png)
+
 ### 2.5.8 SCR-05 Báo cáo thống kê (`/reports`)
 
 ![SCR-05](images/ui/scr05.png)
@@ -567,10 +622,14 @@ Hai tab dùng chung bộ điều kiện, chỉ khác API và file xuất.
 | 1 | Tab báo cáo | Tabs | | | **Report01** Số lượng đơn về kho: đếm đơn theo ngày lưu kho. **Report02** Hiệu suất giao hàng: số lượt giao thành công, thất bại và theo từng lý do LD1–LD5. | |
 | 2 | Thống kê theo | Radio | ✔ | Ngày / Tháng | Mặc định Ngày. Đổi kiểu thì ③④ đổi định dạng và xóa giá trị. | |
 | 3 | Từ ngày / Từ tháng | Date picker | ✔ | `dd/MM/yyyy` hoặc `MM/yyyy` | | Trống → SYSS-0008 |
-| 4 | Đến ngày / Đến tháng | Date picker | ✔ | Cách ③ tối đa 15 ngày hoặc 12 tháng | Điều kiện: Đến − Từ ≤ 15 ngày (Q-09); theo tháng: số tháng chênh lệch ≤ 12. | Trống → SYSS-0009 · Vượt giới hạn → SYSS-0010 · Từ > Đến → SYSS-0013 |
+| 4 | Đến ngày / Đến tháng | Date picker | ✔ | Cách ③ tối đa 15 ngày hoặc 12 tháng | Cùng một cách tính "cách nhau" cho cả 2 kiểu. **Theo ngày** (Q-09): Đến − Từ ≤ 15 ngày, tối đa 16 ngày dữ liệu tính cả 2 đầu; ví dụ 01/12 → 16/12 hợp lệ, 01/12 → 17/12 lỗi. **Theo tháng** (Q-16): (năm×12 + tháng) của Đến − của Từ ≤ 12, tối đa 13 tháng dữ liệu; ví dụ 01/2026 → 01/2027 hợp lệ, 01/2026 → 02/2027 lỗi. | Trống → SYSS-0009 · Vượt giới hạn → SYSS-0010 · Từ > Đến → SYSS-0013 |
 | 5 | Kho hàng | Multi-select / mã kho | ✔ | 1–10 kho | Danh sách 20 kho, mặc định kho đăng nhập, hiển thị số kho đã chọn `n/10`. | Trống → SYSS-0011 · > 10 → SYSS-0010 |
 | 6 | Xuất Excel | Button | | | Report01: `POST /api/reports/01` → `Report01_yyyyMMddHHmmss.xlsx`, sheet `BaoCao`. Report02: `POST /api/reports/02` → `Report02_yyyyMMddHHmmss.xlsx`, mỗi kho 1 sheet tên là mã kho. Không có dữ liệu vẫn xuất file với số 0. | SYSS-0002 |
 | 7 | Xóa điều kiện | Button | | | Trả ②–⑤ về mặc định. | |
+
+**Flow xử lý từng action**
+
+![Flow SCR-05](images/ui/flow/scr05.png)
 
 ### 2.5.9 Tổng hợp API theo màn hình (đầu vào cho 2.6)
 
@@ -616,6 +675,20 @@ Hai tab dùng chung bộ điều kiện, chỉ khác API và file xuất.
 { "code": "SYSS-1100", "message": "Đơn hàng không tồn tại trong hệ thống", "data": null }
 ```
 
+**Cấu trúc response chung (A-03).** Mọi API trả JSON đều dùng vỏ này. Mục 2.6.5 chỉ mô tả phần `data` của từng API.
+
+| Field | Kiểu | Null | Mô tả |
+|---|---|---|---|
+| code | string | | Mã kết quả: `SYSS-0001` khi thành công, các mã khác khi lỗi (2.6.3) |
+| message | string | | Nội dung của mã, lấy từ bảng mã; SYSS-0010 đã thay tham số (C-03) |
+| data | object / array | ✔ | Dữ liệu trả về; `null` khi lỗi |
+| errors | array | ✔ | Chỉ có khi lỗi validate (HTTP 400); không có field này khi thành công |
+| errors[].field | string | | Đường dẫn field lỗi, ví dụ `supplier.phone`, `orderCodes[2]` |
+| errors[].code | string | | Mã lỗi của field, ví dụ `SYSS-0004` |
+| errors[].message | string | | Nội dung lỗi để FE hiện dưới field |
+
+Mọi API trừ API-01 và API-14 cần token; thiếu hoặc hết hạn token → 401 SYSS-0002 (FE về SCR-01). Lỗi không mong muốn → 500 SYSS-0002. Hai lỗi này không nhắc lại ở từng API.
+
 ### 2.6.2 Xác thực (JWT)
 
 | Mục | Thiết kế |
@@ -640,13 +713,13 @@ Hai tab dùng chung bộ điều kiện, chỉ khác API và file xuất.
 | 401 | Đăng nhập sai | SYSS-2000 / SYSS-2001 |
 | 401 | Thiếu / hết hạn token | SYSS-0002 |
 | 404 | Không tìm thấy đơn | SYSS-1100 |
-| 409 | Trạng thái đơn không hợp lệ cho thao tác | SYSS-1101 |
+| 409 | Trạng thái đơn không hợp lệ cho thao tác | SYSS-1101 (Xác nhận giao) · SYSS-0014 (Xuất nhãn) |
 | 409 | Đang có lượt điều phối khác chạy ("…, vui lòng thử lại sau.") | SYSS-0002 |
 | 413 | File upload > 5 MB | SYSS-0010 |
 | 422 | Import có dòng lỗi (body là file lỗi `.xlsx`) | Header `X-Result-Code: SYSS-0002` |
 | 500 | Lỗi không mong muốn (log stack trace, không trả chi tiết) | SYSS-0002 |
 
-**Bảng mã dùng trong API** (SRS + 3 mã bổ sung theo Q-07):
+**Bảng mã dùng trong API** (SRS + 4 mã bổ sung theo Q-07, Q-15):
 
 | Mã | Nội dung | Mã | Nội dung |
 |---|---|---|---|
@@ -658,6 +731,7 @@ Hai tab dùng chung bộ điều kiện, chỉ khác API và file xuất.
 | SYSS-0006 | Số nhỏ hơn giá trị tối thiểu | SYSS-1100 | Đơn hàng không tồn tại trong hệ thống |
 | SYSS-0007 | Số vượt quá giá trị tối đa | SYSS-1101 | Đơn hàng không ở trạng thái xác nhận |
 | SYSS-0008 | Thiếu thông tin thời gian bắt đầu | SYSS-2000 / 2001 | Tên tài khoản không tồn tại / Thông tin đăng nhập chưa chính xác |
+| SYSS-0014 * | Đơn hàng không ở trạng thái cho phép xuất nhãn | | |
 
 `*` mã bổ sung. Java: `enum ErrorCode { SYSS_0001("SYSS-0001","Thành công"), … }`, message SYSS-0010 nhận tham số (`"15 ngày"`, `"10 kho"`, `"10 đơn hàng"`, `"5 MB"`, `"1000 dòng"`).
 
@@ -708,6 +782,17 @@ Response 200:
     "managedWarehouseCodes": ["K-LH", "K-MD", "K-ND", "K-TTT"] } }
 ```
 
+| Field | Kiểu | Null | Mô tả |
+|---|---|---|---|
+| accessToken | string | | JWT HS256 (2.6.2); FE gửi lại trong header `Authorization: Bearer <token>` |
+| tokenType | string | | Luôn `Bearer` |
+| expiresIn | int | | Số giây token còn hiệu lực (28800 = 8 giờ) |
+| user.username | string | | Tên tài khoản, hiện trên header (C-07) |
+| user.fullName | string | | Họ tên nhân viên |
+| warehouse.code | string | | Mã kho đăng nhập, dùng làm bộ lọc mặc định (NV-02) |
+| warehouse.name | string | | Tên kho đăng nhập |
+| managedWarehouseCodes | string[] | | Các kho user quản lý (`user_warehouse`), sắp theo mã |
+
 | Lỗi | HTTP | Mã |
 |---|---|---|
 | Thiếu / quá dài field | 400 | SYSS-0002 + errors |
@@ -726,6 +811,20 @@ Không có tham số. Sắp xếp theo `code`.
       "latitude": 21.065802561955337, "longitude": 105.82819945764042, "capacity": 380, "available": 375 } ] }
 ```
 
+`data` là mảng 20 phần tử:
+
+| Field | Kiểu | Null | Mô tả |
+|---|---|---|---|
+| code | string | | Mã kho, ví dụ `K-AC` |
+| name | string | | Tên kho |
+| address | string | | Địa chỉ kho |
+| latitude | number | | Vĩ độ |
+| longitude | number | | Kinh độ |
+| capacity | int | | Sức chứa tối đa |
+| available | int | | Số chỗ còn trống hiện tại (cập nhật theo AD-04) |
+
+Không có lỗi nghiệp vụ riêng.
+
 #### API-03 · GET `/api/fail-reasons` — Lý do giao thất bại
 
 Sắp xếp theo `sort_order`.
@@ -735,6 +834,15 @@ Sắp xếp theo `sort_order`.
     { "code": "LD1", "description": "Khách hàng vắng, hẹn giao sau" },
     { "code": "LD5", "description": "Lý do khác" } ] }
 ```
+
+`data` là mảng 5 phần tử:
+
+| Field | Kiểu | Null | Mô tả |
+|---|---|---|---|
+| code | string | | Mã lý do `LD1` → `LD5`, gửi lại ở `failReasonCode` của API-07 |
+| description | string | | Nội dung lý do, hiện trong combobox ③ của POP-02 |
+
+Không có lỗi nghiệp vụ riêng.
 
 #### API-04 · GET `/api/orders` — Danh sách đơn
 
@@ -762,7 +870,34 @@ Sắp xếp cố định `createdAt` giảm dần, rồi `id` giảm dần. Bỏ
       "failCount": 2, "returnedAt": null } ] } }
 ```
 
-`warehouse` = `null` khi đơn ở trạng thái 0.
+| Field | Kiểu | Null | Mô tả |
+|---|---|---|---|
+| page | int | | Trang hiện tại |
+| size | int | | Số bản ghi/trang |
+| totalItems | long | | Tổng số đơn khớp điều kiện |
+| totalPages | int | | Tổng số trang; 0 khi không có đơn |
+| items | array | | Danh sách đơn của trang; `[]` khi không có đơn (FE hiện "Không có đơn hàng phù hợp") |
+| items[].orderCode | string | | Mã đơn `DH-yyMMdd-XXXXX` |
+| items[].createdAt | datetime | | Ngày giờ tạo đơn |
+| items[].status | int | | Trạng thái 0–4 (C-06) |
+| items[].statusName | string | | Tên trạng thái |
+| items[].warehouse | object | ✔ | `{ code, name }` kho đang giữ đơn; `null` khi đơn ở trạng thái 0 |
+| items[].supplier.name | string | | Tên |
+| items[].supplier.address | string | | Địa chỉ |
+| items[].supplier.phone | string | | Số điện thoại |
+| items[].supplier.email | string | ✔ | Email, `null` nếu không nhập |
+| items[].receiver.name | string | | Tên |
+| items[].receiver.address | string | | Địa chỉ |
+| items[].receiver.phone | string | | Số điện thoại |
+| items[].receiver.email | string | ✔ | Email, `null` nếu không nhập |
+| items[].storedAt | datetime | ✔ | Ngày giờ lưu kho (điều phối) |
+| items[].deliveredAt | datetime | ✔ | Ngày giờ giao gần nhất (thành công hoặc thất bại) |
+| items[].failCount | int | | Số lần giao thất bại |
+| items[].returnedAt | datetime | ✔ | Ngày giờ hoàn hàng |
+
+| Lỗi | HTTP | Mã |
+|---|---|---|
+| Tham số sai (quá dài, không phải số, trạng thái/mã kho không hợp lệ) | 400 | SYSS-0002 + errors |
 
 #### API-05 · POST `/api/orders` — Tạo đơn
 
@@ -791,6 +926,18 @@ Response 201:
     "orderCode": "DH-261130-00012", "createdAt": "2026-11-30T15:02:41+07:00", "status": 0, "statusName": "Đơn hàng mới" } }
 ```
 
+| Field | Kiểu | Null | Mô tả |
+|---|---|---|---|
+| orderCode | string | | Mã đơn vừa sinh, FE hiện trong toast SYSS-0001 |
+| createdAt | datetime | | Ngày giờ tạo |
+| status | int | | Luôn 0 |
+| statusName | string | | Luôn "Đơn hàng mới" |
+
+| Lỗi | HTTP | Mã |
+|---|---|---|
+| Thiếu / sai field (A-06, trả tất cả lỗi) | 400 | SYSS-0002 + errors |
+| Vượt 99.999 đơn/ngày | 400 | SYSS-0010 ("99999 đơn hàng/ngày") |
+
 Xử lý (1 transaction): validate → lấy số thứ tự từ `order_sequence` (ngày VN) → sinh `DH-yyMMdd-XXXXX` → insert `orders` (status 0, `created_at` = thời điểm nhận request, `created_by` = username) → insert `order_history` (status 0, kho NULL). Vượt 99.999 đơn/ngày → 400 SYSS-0010 ("99999 đơn hàng/ngày").
 
 #### API-06 · GET `/api/orders/{orderCode}` — Chi tiết đơn
@@ -817,7 +964,24 @@ Path `orderCode`: sai định dạng `^DH-\d{6}-\d{5}$` hoặc không tồn tạ
         "warehouseCode": null, "failReason": null, "performedBy": "user01" } ] } }
 ```
 
-`histories` sắp xếp mới nhất trước. `canConfirmDelivery` = status ∈ {1, 3}, FE dùng để bật nút (NV-04).
+Các field giống API-04 (`orderCode`, `createdAt`, `status`, `statusName`, `storedAt`, `deliveredAt`, `failCount`, `returnedAt`, `supplier.*`, `receiver.*`) không nhắc lại. Field thêm:
+
+| Field | Kiểu | Null | Mô tả |
+|---|---|---|---|
+| canConfirmDelivery | boolean | | `true` khi status ∈ {1, 3}; FE dùng để bật nút Xác nhận giao hàng (NV-04) |
+| warehouse.address | string | | Địa chỉ kho (`warehouse` = `null` khi trạng thái 0) |
+| supplier.latitude, supplier.longitude | number | | Tọa độ NCC |
+| receiver.latitude, receiver.longitude | number | | Tọa độ BNH |
+| histories | array | | Lịch sử đơn, mới nhất trước; luôn có ít nhất 1 dòng (lúc tạo) |
+| histories[].performedAt | datetime | | Thời điểm thao tác |
+| histories[].status, statusName | int, string | | Trạng thái sau thao tác |
+| histories[].warehouseCode | string | ✔ | Mã kho; `null` ở dòng tạo đơn (Q-14) |
+| histories[].failReason | object | ✔ | `{ code, description }` khi trạng thái 3; `null` với trạng thái khác |
+| histories[].performedBy | string | | Username, hoặc `system` khi do batch thực hiện |
+
+| Lỗi | HTTP | Mã |
+|---|---|---|
+| Mã đơn sai định dạng hoặc không tồn tại | 404 | SYSS-1100 |
 
 #### API-07 · POST `/api/orders/{orderCode}/delivery` — Xác nhận giao hàng
 
@@ -838,6 +1002,16 @@ Response 200:
     "deliveredAt": "2026-11-30T16:45:12+07:00", "failCount": 3 } }
 ```
 
+| Field | Kiểu | Null | Mô tả |
+|---|---|---|---|
+| orderCode | string | | Mã đơn |
+| status | int | | 2 (giao thành công) hoặc 3 (giao thất bại) |
+| statusName | string | | Tên trạng thái mới |
+| deliveredAt | datetime | | Giờ server ghi nhận lần giao này |
+| failCount | int | | Số lần thất bại sau cập nhật (BATCH-02 hoàn hàng khi ≥ 3) |
+
+FE hiện toast SYSS-0001 rồi gọi lại API-06 để lấy lịch sử mới.
+
 | Lỗi | HTTP | Mã |
 |---|---|---|
 | Thiếu / sai field | 400 | SYSS-0002 + errors |
@@ -848,7 +1022,15 @@ Xử lý (1 transaction): `SELECT … FOR UPDATE` đơn → kiểm tra trạng t
 
 #### API-08 · GET `/api/orders/import/template` — File mẫu
 
-Response 200: file `INB_ImportData.xlsx` (từ `classpath:/templates/excel/`).
+Không có tham số. Response 200 là file (A-04):
+
+| Thành phần | Giá trị |
+|---|---|
+| `Content-Type` | `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` |
+| `Content-Disposition` | `attachment; filename="INB_ImportData.xlsx"` |
+| Body | File mẫu lấy từ `classpath:/templates/excel/`, chỉ có dòng tiêu đề (cấu trúc ở 2.10.2) |
+
+Không có lỗi nghiệp vụ riêng; thiếu file mẫu trên server → 500 SYSS-0002.
 
 #### API-09 · POST `/api/orders/import` — Import đơn
 
@@ -870,7 +1052,24 @@ Thành công (200, JSON), đã lưu toàn bộ trong 1 transaction:
     "firstOrderCode": "DH-261130-00013", "lastOrderCode": "DH-261130-00262" } }
 ```
 
+| Field | Kiểu | Null | Mô tả |
+|---|---|---|---|
+| totalRows | int | | Số dòng dữ liệu trong file |
+| createdCount | int | | Số đơn đã tạo; luôn bằng `totalRows` vì lưu tất cả hoặc không lưu gì |
+| firstOrderCode | string | | Mã đơn đầu tiên được sinh |
+| lastOrderCode | string | | Mã đơn cuối cùng được sinh |
+
 Có dòng lỗi (422): body là file `INB_ImportError_yyyyMMdd.xlsx` (toàn bộ dòng + cột "Thông tin lỗi", ví dụ `Chuỗi vượt quá số ký tự(Tên NCC, Địa chỉ BNH); Thông tin không đúng định dạng(Email BNH)`). Header `X-Total-Rows: 250`, `X-Error-Rows: 3`. Không có bản ghi nào được lưu.
+
+| Thành phần (422) | Giá trị |
+|---|---|
+| `Content-Type` | `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` |
+| `Content-Disposition` | `attachment; filename="INB_ImportError_yyyyMMdd.xlsx"` |
+| `X-Result-Code` | `SYSS-0002`; FE dùng để biết đây là file lỗi, không phải thành công |
+| `X-Total-Rows` / `X-Error-Rows` | Tổng số dòng / số dòng lỗi, FE dùng để báo số dòng lỗi |
+| Body | File lỗi (cấu trúc ở 2.10.3) |
+
+Các lỗi ở bảng kiểm tra phía trên (400, 413) trả JSON chuẩn, không có file.
 
 #### API-10 · POST `/api/dispatch/run` — Chạy điều phối thủ công
 
@@ -888,6 +1087,16 @@ Không có body. Dùng chung `DispatchService` với BATCH-01: advisory lock →
 
 Không có đơn mới → 200 với `totalCount` = 0.
 
+| Field | Kiểu | Null | Mô tả |
+|---|---|---|---|
+| batchLogId | long | | Id dòng `batch_log` của lượt chạy |
+| totalCount | int | | Số đơn trạng thái 0 lấy ra trong lượt (≤ 100) |
+| assignedCount | int | | Số đơn đã xếp kho (sang trạng thái 1) |
+| skippedCount | int | | Số đơn chưa xếp được vì không còn kho trống, giữ trạng thái 0 |
+| startedAt / finishedAt | datetime | | Thời điểm bắt đầu / kết thúc lượt |
+
+FE hiện "Đã xếp kho `assignedCount`/`totalCount` đơn" và số đơn chưa có kho trống (DLG-01).
+
 #### API-11 · POST `/api/labels` — Xuất nhãn
 
 | Field | Kiểu | Bắt buộc | Ràng buộc | Mã lỗi |
@@ -898,12 +1107,19 @@ Không có đơn mới → 200 với `totalCount` = 0.
 { "orderCodes": ["DH-261130-00003", "DH-261129-00041"] }
 ```
 
-Response 200: file `Labels_yyyyMMdd.xlsx`, mỗi đơn 1 sheet tên là mã đơn, khổ A5, Code128 + QR `${app.public-url}/orders/{orderCode}`.
+Response 200 là file (A-04):
+
+| Thành phần | Giá trị |
+|---|---|
+| `Content-Type` | `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` |
+| `Content-Disposition` | `attachment; filename="Labels_yyyyMMdd.xlsx"` (ngày xuất) |
+| Body | Mỗi đơn 1 sheet tên là mã đơn, theo thứ tự gửi lên; khổ A5, Code128 + QR `${app.public-url}/orders/{orderCode}` (cấu trúc ở 2.10.4) |
 
 | Lỗi | HTTP | Mã |
 |---|---|---|
 | Có mã không tồn tại | 404 | SYSS-1100, `errors[]` liệt kê từng mã (`field` = `orderCodes[i]`) |
-| Có đơn không ở trạng thái 1 hoặc 3 (Q-11) | 409 | SYSS-1101, `errors[]` liệt kê mã; không xuất file nào |
+| Có đơn không ở trạng thái 1 hoặc 3 (Q-11, Q-15) | 409 | SYSS-0014, `errors[]` liệt kê mã; không xuất file nào |
+| Danh sách rỗng hoặc > 10 mã | 400 | SYSS-0002 + errors (SYSS-0011 / SYSS-0010) |
 
 #### API-12 · POST `/api/reports/01` và API-13 · POST `/api/reports/02` — Báo cáo
 
@@ -913,7 +1129,7 @@ Cùng request:
 |---|---|---|---|---|
 | periodType | string | ✔ | `DAY` \| `MONTH` | SYSS-0011, SYSS-0005 |
 | from | string | ✔ | `yyyy-MM-dd` (DAY) hoặc `yyyy-MM` (MONTH) | Thiếu → SYSS-0008 · sai định dạng → SYSS-0005 |
-| to | string | ✔ | Như `from`; `to` ≥ `from`; DAY: `to − from` ≤ 15 ngày; MONTH: chênh ≤ 12 tháng | Thiếu → SYSS-0009 · `from` > `to` → SYSS-0013 · vượt → SYSS-0010 ("15 ngày" / "12 tháng") |
+| to | string | ✔ | Như `from`; `to` ≥ `from`; DAY: `to − from` ≤ 15 ngày (Q-09); MONTH: `(năm×12 + tháng)` chênh ≤ 12 (Q-16) | Thiếu → SYSS-0009 · `from` > `to` → SYSS-0013 · vượt → SYSS-0010 ("15 ngày" / "12 tháng") |
 | warehouseCodes | string[] | ✔ | 1–10 mã kho tồn tại | SYSS-0011 · > 10 → SYSS-0010 ("10 kho") · không tồn tại → SYSS-0005 |
 
 ```json
@@ -925,7 +1141,24 @@ Cùng request:
 | API-12 Report01 | Số đơn có `stored_at` trong kỳ, theo kho × ngày/tháng | `Report01_yyyyMMddHHmmss.xlsx`, sheet `BaoCao` |
 | API-13 Report02 | Từ `order_history` status 2/3: số lượt giao thành công, thất bại, LD1 → LD5, theo kho × ngày/tháng | `Report02_yyyyMMddHHmmss.xlsx`, mỗi kho 1 sheet tên = mã kho |
 
-Ngày/tháng không có dữ liệu vẫn có dòng với giá trị 0. Lỗi validate trả 400 + JSON.
+Response 200 là file (A-04): `Content-Type` như API-11, `Content-Disposition: attachment; filename="Report01_yyyyMMddHHmmss.xlsx"` (hoặc `Report02_…`). Cấu trúc file ở 2.10.5 và 2.10.6. Ngày/tháng không có dữ liệu vẫn có dòng với giá trị 0.
+
+| Lỗi | HTTP | Mã |
+|---|---|---|
+| Thiếu / sai điều kiện (bảng request phía trên) | 400 | SYSS-0002 + errors (SYSS-0005, 0008, 0009, 0010, 0011, 0013) |
+
+#### API-14 · GET `/actuator/health` — Kiểm tra sống
+
+Không cần token, dùng để kiểm tra BE còn sống khi deploy (bước 8) và khi giám sát. Response do Spring Boot Actuator trả, **không** dùng vỏ chuẩn A-03.
+
+```json
+{ "status": "UP" }
+```
+
+| HTTP | `status` | Khi nào |
+|---|---|---|
+| 200 | `UP` | Ứng dụng chạy và kết nối được DB |
+| 503 | `DOWN` | Không kết nối được DB (health của mail đã tắt, Q-08) |
 
 ### 2.6.6 Ánh xạ sang code (gợi ý cho bước Coding)
 
@@ -962,7 +1195,7 @@ Validate bằng Bean Validation với message key là mã lỗi, ví dụ `@NotB
 
 | Thành phần | Trách nhiệm |
 |---|---|
-| `JwtAuthFilter` | Đọc `Authorization: Bearer`, kiểm tra chữ ký + hạn, đặt `username`, `warehouseCode` vào `SecurityContext`. Lỗi → 401 SYSS-0002 |
+| Security (OAuth2 Resource Server) | `NimbusJwtDecoder` đọc `Authorization: Bearer`, kiểm tra chữ ký + hạn; `CurrentUserConverter` đặt `CurrentUser(uid, username, warehouseCode)` vào `SecurityContext`. Lỗi → 401 SYSS-0002 (2.11.4) |
 | `GlobalExceptionHandler` | `MethodArgumentNotValidException` → 400 + `errors[]`; `BusinessException(code, http, args)` → response chuẩn; `MaxUploadSizeExceededException` → 413 SYSS-0010; `Exception` khác → log + 500 SYSS-0002 |
 | `OrderInputValidator` | Validate 1 bộ NCC + BNH, trả danh sách `FieldError(field, code)`. Dùng chung cho F-03 (qua Bean Validation) và F-04 (từng dòng Excel) để quy tắc giống hệt nhau |
 | `OrderCodeGenerator` | Cấp 1 hoặc N số thứ tự trong ngày từ `order_sequence`, trả mã `DH-yyMMdd-XXXXX` |
@@ -987,6 +1220,19 @@ Validate bằng Bean Validation với message key là mã lỗi, ví dụ `@NotB
 - **Thứ tự khóa cố định:** advisory lock → dòng `orders` → dòng `warehouse` (id tăng dần). Mọi function theo cùng thứ tự nên không xảy ra deadlock.
 - Mọi `RuntimeException` trong transaction → rollback toàn bộ (đơn, lịch sử, số chỗ kho).
 - Log: mỗi request ghi `username`, API, thời gian xử lý; batch ghi `batch_log` + log INFO tóm tắt; mail lỗi log WARN kèm mã đơn.
+
+**Quy ước sequence diagram** (áp dụng cho F-01 → F-10 và sơ đồ luồng request ở 2.1.1; nguồn `docs/images/dd/src/*.mmd`)
+
+| # | Quy ước |
+|---|---|
+| SD-01 | **Thành phần (participant).** `User` (actor) → `FE (SCR-xx / POP-xx)` → Controller → Service → thành phần dùng chung → `PostgreSQL`. Tên class đúng như cấu trúc source 2.1.4. Batch bắt đầu từ `DispatchJob` / `ReturnJob`. |
+| SD-02 | **Mũi tên.** Chỉ dùng 2 loại: nét liền `->>` là gọi hàm / gửi request / chạy SQL; nét đứt `-->>` là trả kết quả / response / ném exception. Xử lý nội bộ vẽ mũi tên quay về chính nó. Câu SQL INSERT/UPDATE không vẽ mũi tên trả về; SELECT luôn có mũi tên trả về kèm tên kết quả. |
+| SD-03 | **Nội dung message.** Gọi hàm: `method(tham số)`. Request: `METHOD /đường-dẫn {body}`. SQL: mã câu SQL ở 2.7/2.8/2.9 (Q-xx) + mô tả ngắn. Response: `<HTTP> <mã>`, ví dụ `200 SYSS-0001 + data`, `404 SYSS-1100`. |
+| SD-04 | **Biểu thức điều kiện** của `alt` / `else` / `opt` / `loop` viết dạng `biến toán_tử giá_trị`, dùng `=`, `≠`, `>`, `≥`, `∈`, `∉`, `∅`, `∧`, `∨`; tên biến theo code (`errors`, `order`, `status`, `locked`). Mỗi `alt` phủ đủ mọi trường hợp: nhánh `else` cuối ghi điều kiện ngược lại (không ghi chung chung "Hợp lệ"). Nhánh lỗi đặt trước, nhánh thành công đặt cuối. |
+| SD-05 | **Thứ tự kiểm tra** giống nhau ở mọi API: FE `validate(form)` → Controller `@Valid` (lỗi → `400 SYSS-0002 + errors[]`) → Service kiểm tra nghiệp vụ. |
+| SD-06 | **Lỗi nghiệp vụ.** Service `throw BusinessException(mã)` → Controller trả `<HTTP> <mã>` (qua `GlobalExceptionHandler`) → FE hiển thị cho User. Mọi nhánh kết thúc ở User (hoặc ở Job với batch). |
+| SD-07 | **Transaction** ghi bằng note trên Service và PostgreSQL: `BEGIN` / `COMMIT` / `ROLLBACK`; đọc dữ liệu: `BEGIN (readOnly)` … `END`. Batch dùng `T1` cho transaction chính. |
+| SD-08 | Mọi sơ đồ đánh số bước (`autonumber`). Số ① ② … trong message là số item trên mockup ở 2.5. |
 
 ### 2.7.1 F-01 Đăng nhập
 
@@ -1016,7 +1262,7 @@ SELECT w.code, w.name
 **Xử lý**
 
 1. Validate query (2.6, API-04). `orderCode`, `phone` rỗng sau trim → coi như không lọc.
-2. Dựng điều kiện động (JPA `Specification` hoặc `NamedParameterJdbcTemplate`), chỉ thêm điều kiện có giá trị.
+2. Dựng điều kiện động (JPA `Specification` hoặc `NamedParameterJdbcTemplate`), chỉ thêm điều kiện có giá trị. Bộ lọc kho: đổi `warehouseCodes` sang `whIds` bằng danh sách 20 kho đã cache (master data, không đổi khi chạy) rồi lọc **`o.warehouse_id = ANY(:whIds)`** để dùng được `ix_orders_wh_status_created`. Mã kho không tồn tại đã bị chặn ở bước 1 (400 SYSS-0005, API-04), nên việc đổi mã → id luôn đủ.
 3. Chạy Q-LS-1 (đếm) → nếu `totalItems = 0` trả trang rỗng, không chạy Q-LS-2.
 4. Chạy Q-LS-2, map sang `OrderListItem` (`statusName` theo enum, `warehouse` = null khi chưa điều phối).
 5. `page` lớn hơn `totalPages` → trả `items` rỗng (không báo lỗi).
@@ -1026,7 +1272,7 @@ SELECT w.code, w.name
 --   o.order_code ILIKE '%' || :orderCode || '%'
 --   (o.supplier_phone LIKE '%' || :phone || '%' OR o.receiver_phone LIKE '%' || :phone || '%')
 --   o.status = ANY(:statuses)
---   w.code   = ANY(:warehouseCodes)
+--   o.warehouse_id = ANY(:whIds)       -- whIds đổi từ warehouseCodes ở bước 2
 -- Q-LS-1
 SELECT count(*) FROM orders o LEFT JOIN warehouse w ON w.id = o.warehouse_id WHERE <W>;
 -- Q-LS-2
@@ -1118,34 +1364,7 @@ API-08 (file mẫu): đọc `classpath:/templates/excel/INB_ImportData.xlsx`, st
 7. Commit T1 (nhả advisory lock). `BatchLogService.finish(SUCCESS, total, assigned, skipped)`.
 8. Exception ở bước 3 → 6 → rollback T1, `batch_log` FAILED + `message`; nút thủ công trả 500 SYSS-0002.
 
-```java
-// Haversine (BR-03), R = 6371 km, kết quả km
-static double distance(double lat1, double lon1, double lat2, double lon2) {
-    double dLat = Math.toRadians(lat2 - lat1), dLon = Math.toRadians(lon2 - lon1);
-    double a = Math.pow(Math.sin(dLat / 2), 2)
-             + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) * Math.pow(Math.sin(dLon / 2), 2);
-    return 2 * 6371 * Math.asin(Math.sqrt(a));
-}
-// chọn kho: candidates.stream().filter(w -> free[w] > 0)
-//   .min(comparingDouble(w -> distance(...)).thenComparing(Warehouse::getCode))
-```
-
-```sql
--- Q-DP-1
-SELECT pg_try_advisory_xact_lock(hashtext('WMS_DISPATCH'));
--- Q-DP-2
-SELECT id, order_code, receiver_lat, receiver_lon FROM orders
- WHERE status = 0 ORDER BY created_at, id LIMIT 100 FOR UPDATE SKIP LOCKED;
--- Q-DP-3
-SELECT id, code, latitude, longitude, available FROM warehouse ORDER BY code;
--- Q-DP-4 (JDBC batch theo từng đơn)
-UPDATE orders SET status = 1, warehouse_id = :whId, stored_at = :runAt, updated_at = :runAt
- WHERE id = :orderId AND status = 0;
--- Q-DP-5: reserve(whId, n)
-SELECT available FROM warehouse WHERE id = :whId FOR UPDATE;
-UPDATE warehouse SET available = available - :n, updated_at = :runAt
- WHERE id = :whId AND available >= :n;
-```
+Thuật toán chọn kho và hàm Haversine (`WarehouseSelector.distanceKm`, có chặn `Math.min(1.0, a)`) chỉ viết ở **2.8.4**; SQL Q-DP-1 → Q-DP-5 chỉ viết ở **2.8.5**. API-10 và BATCH-01 gọi cùng `DispatchService`, nên dùng đúng các thành phần đó.
 
 ### 2.7.6 F-06 Chi tiết đơn
 
@@ -1181,7 +1400,7 @@ SELECT h.performed_at, h.status, w.code AS warehouse_code,
 
 1. Validate `orderCodes`: rỗng → SYSS-0011; bỏ trùng; > 10 → SYSS-0010 ("10 đơn hàng").
 2. Q-LB-1. Mã không có trong kết quả → 404 **SYSS-1100**, `errors[]` liệt kê từng mã. Báo lỗi cả lần xuất (Q-11).
-3. Đơn có `status ∉ {1, 3}` → 409 **SYSS-1101**, `errors[]` liệt kê mã (Q-11).
+3. Đơn có `status ∉ {1, 3}` → 409 **SYSS-0014**, `errors[]` liệt kê mã (Q-11, Q-15).
 4. Mở `LabelTemp.xlsx`; với mỗi đơn theo thứ tự người dùng chọn: clone sheet mẫu, đặt tên sheet = mã đơn, điền dữ liệu, chèn ảnh Code128 (ZXing `Code128Writer`, nội dung = mã đơn) và QR (`QRCodeWriter`, nội dung = `${app.public-url}/orders/{orderCode}`). Xóa sheet mẫu.
 5. Page setup mỗi sheet: A5, lề trên/dưới 1,9 cm, trái/phải 1,4 cm, header/footer 0,8 cm (NFR-06). Trả file `Labels_yyyyMMdd.xlsx` (ngày theo `Clock`).
 
@@ -1237,22 +1456,10 @@ API-03 (lý do): `SELECT code, description FROM fail_reason ORDER BY sort_order;
 4. Với từng đơn theo thứ tự: Q-RT-2 (status 4, `returned_at` = `runAt`) → `OrderHistoryWriter` (status 4, kho, `system`, `runAt`) → `m[kho]++` → thêm vào danh sách mail.
 5. Sau khi xử lý hết đơn: với từng kho có `m > 0` theo id → `release(whId, m)` (Q-DV-3).
 6. Commit T1.
-7. Gửi mail theo đúng thứ tự đơn ở bước 4; mỗi đơn gửi **BNH trước, NCC sau** (NFR-07), nội dung theo 2 mẫu SRS (`<Tên BNH>`, `<Mã đơn hàng>`, `<Tên NCC>`, `<Địa chỉ NCC/BNH>`, `<Số lần giao thất bại>`). Không có email hoặc gửi lỗi → log WARN, `error_count++`, không rollback (Q-08).
-8. `batch_log` SUCCESS (`total_count`, `success_count`, `error_count`). Exception ở bước 3 → 6 → rollback T1, `batch_log` FAILED, không gửi mail nào.
+7. Gửi mail theo đúng thứ tự đơn ở bước 4; mỗi đơn gửi **BNH trước, NCC sau** [GĐ: SRS/NFR-07 không quy định thứ tự giữa 2 mail], nội dung theo 2 mẫu SRS (`<Tên BNH>`, `<Mã đơn hàng>`, `<Tên NCC>`, `<Địa chỉ NCC/BNH>`, `<Số lần giao thất bại>`). Người nhận không có email → bỏ qua mail người đó, `skipped_count++`, log WARN `NO_EMAIL`; gửi lỗi → `error_count++`, log WARN `SEND_FAIL`. Cả hai trường hợp đơn vẫn ở trạng thái 4, không rollback (Q-08; giống 2.9.3 bước 7–8, A-04, E-05, E-06).
+8. `batch_log` SUCCESS (`total_count`, `success_count`, `skipped_count`, `error_count`, nghĩa từng cột ở 2.2.2). Exception ở bước 3 → 6 → rollback T1, `batch_log` FAILED, không gửi mail nào.
 
-```sql
--- Q-RT-1
-SELECT id, order_code, warehouse_id, fail_count,
-       supplier_name, supplier_address, supplier_email,
-       receiver_name, receiver_address, receiver_email
-  FROM orders
- WHERE status = 3 AND fail_count >= 3
- ORDER BY delivered_at, id
- LIMIT 100 FOR UPDATE SKIP LOCKED;
--- Q-RT-2
-UPDATE orders SET status = 4, returned_at = :runAt, updated_at = :runAt
- WHERE id = :orderId AND status = 3;
-```
+SQL Q-RT-0 → Q-RT-4 (khóa, lấy đơn, đổi trạng thái, ghi lịch sử, cộng chỗ) chỉ viết ở **2.9.6**; mẫu mail ở 2.9.4.
 
 ### 2.7.10 F-10 Report01 / Report02
 
@@ -1260,7 +1467,7 @@ UPDATE orders SET status = 4, returned_at = :runAt, updated_at = :runAt
 
 **Xử lý** (read-only)
 
-1. Validate `ReportRequest`: thiếu `from` → SYSS-0008; thiếu `to` → SYSS-0009; sai định dạng → SYSS-0005; `from > to` → SYSS-0013; DAY: `to − from > 15 ngày` → SYSS-0010 ("15 ngày"); MONTH: `(năm_to×12 + tháng_to) − (năm_from×12 + tháng_from) > 12` → SYSS-0010 ("12 tháng"); kho rỗng → SYSS-0011; > 10 kho → SYSS-0010 ("10 kho"); mã kho không tồn tại → SYSS-0005.
+1. Validate `ReportRequest`: thiếu `from` → SYSS-0008; thiếu `to` → SYSS-0009; sai định dạng → SYSS-0005; `from > to` → SYSS-0013; DAY: `to − from > 15 ngày` → SYSS-0010 ("15 ngày") (Q-09); MONTH: `(năm_to×12 + tháng_to) − (năm_from×12 + tháng_from) > 12` → SYSS-0010 ("12 tháng") (Q-16; cùng cách tính "cách nhau" với Q-09, ví dụ 2026-01 → 2027-01 hợp lệ); kho rỗng → SYSS-0011; > 10 kho → SYSS-0010 ("10 kho"); mã kho không tồn tại → SYSS-0005.
 2. Chuẩn hóa kỳ: DAY → `start = from`, `end = to`, bước `1 day`; MONTH → `start = ngày 1 của from`, `end = ngày 1 của to`, bước `1 month`.
 3. Q-RP-1 (Report01) hoặc Q-RP-2 (Report02). `generate_series` tạo đủ mọi kỳ, nên kỳ không có dữ liệu vẫn có dòng giá trị 0. Giờ được quy đổi theo `Asia/Ho_Chi_Minh` để ngày báo cáo đúng ngày VN.
 4. Ghi Excel từ template: Report01 → 1 sheet `BaoCao`; Report02 → mỗi kho 1 sheet tên = mã kho (thứ tự theo danh sách chọn). Tên file `Report01_yyyyMMddHHmmss.xlsx` / `Report02_…` theo `Clock`.
@@ -1358,6 +1565,8 @@ public void run() { dispatchService.run(TriggerType.SCHEDULE, "system"); }
 
 ![Luồng BATCH-01](images/b8/b8-flow.png)
 
+Ký hiệu flow chart (dùng chung cho 2.8.3 và 2.9.3): hình bo tròn màu đậm = **Bắt đầu / Kết thúc** (mỗi sơ đồ có đúng 1 điểm bắt đầu và 1 điểm kết thúc) · hình chữ nhật = thao tác, đánh số trùng cột **Bước** của bảng bên dưới · hình thoi = điều kiện, mỗi nhánh ghi rõ giá trị · xanh lá = kết thúc thành công · đỏ = nhánh bỏ qua / lỗi · nét đứt = exception. Nguồn: `docs/images/b8/src/b8-flow.mmd`, `docs/images/b9/src/b9-flow.mmd`.
+
 | Bước | Xử lý | SQL / thành phần |
 |---|---|---|
 | 1 | `runAt = Clock.now()` (dùng cho mọi cột thời gian của lượt). Mở T1, đặt `SET LOCAL lock_timeout = '5s'`, `SET LOCAL statement_timeout = '60s'` | `DispatchService` |
@@ -1369,6 +1578,10 @@ public void run() { dispatchService.run(TriggerType.SCHEDULE, "system"); }
 | 7 | Ghi DB: cập nhật đơn được xếp + lịch sử (JDBC batch); sau đó với từng kho có `n > 0` theo **id tăng dần**: khóa dòng kho, trừ `n` | Q-DP-4, Q-DP-4b, Q-DP-5 |
 | 8 | Commit T1 (advisory lock tự nhả) → `batch_log` SUCCESS với `total_count`, `success_count` = số đơn được xếp, `skipped_count` = số đơn không còn kho | `BatchLogService.finish` |
 | E | Lỗi bất kỳ ở bước 4 → 7 → rollback T1 (đơn, lịch sử, số chỗ đều không đổi) → `batch_log` FAILED + `message`; nút trả 500 SYSS-0002 | 2.8.6 |
+
+**Sequence diagram BATCH-01** (đường chạy theo cron; đường bấm nút thủ công API-10 xem F-05 ở 2.7.5). Số bước trong message trùng cột **Bước** ở bảng trên, quy ước vẽ theo SD-01 → SD-08 (2.7.0).
+
+![Sequence BATCH-01](images/b8/b8-seq.png)
 
 ### 2.8.4 Thuật toán chọn kho
 
@@ -1545,7 +1758,7 @@ Giám sát vận hành: lượt gần nhất `SELECT * FROM batch_log WHERE job_
 | Lịch | `0 0 10-22 * * *`, zone `Asia/Ho_Chi_Minh` → chạy lúc 10:00, 11:00, …, 22:00 (gồm 22:00, Q-08), **13 lượt/ngày** |
 | Đầu vào | Đơn `status = 3` và `fail_count >= 3`, sắp xếp `delivered_at, id` tăng dần, tối đa **100** đơn/lượt (NFR-03) |
 | Đầu ra DB | `orders.status = 4`, `returned_at = runAt`, `updated_at = runAt`; 1 dòng `order_history` (status 4, kho của đơn, `performed_by = 'system'`, `performed_at = runAt`); `warehouse.available += m` (m = số đơn hoàn của kho, không vượt `capacity`) |
-| Đầu ra mail | 2 mail/đơn theo mẫu SRS (2.9.4): BNH rồi NCC, theo đúng thứ tự đơn |
+| Đầu ra mail | 2 mail/đơn theo mẫu SRS (2.9.4): BNH rồi NCC [GĐ], theo đúng thứ tự đơn |
 | Người thực hiện | `system` |
 | Khóa chống chạy trùng | Advisory lock `pg_try_advisory_xact_lock(hashtext('WMS_RETURN'))`, khác khóa của BATCH-01 nên 2 batch chạy song song được |
 | Transaction | T1 duy nhất cho phần DB (all-or-nothing). Gửi mail ở ngoài T1, sau khi T1 commit |
@@ -1603,11 +1816,17 @@ Mật khẩu SMTP chỉ lấy từ biến môi trường (`MAIL_*`), không ghi 
 | 4 | Đếm `m[kho]`, đưa đơn vào `mailQueue` (giữ thứ tự) | bộ nhớ |
 | 5 | Với từng kho có `m > 0` theo **id tăng dần**: khóa dòng kho, `available = LEAST(capacity, available + m)` | Q-RT-4 (= Q-DV-3 của 2.7.8) |
 | 6 | Commit T1 (advisory lock tự nhả). Từ đây trạng thái đơn đã chốt | — |
-| 7–8 | Duyệt `mailQueue`: với mỗi đơn render + gửi mail BNH, rồi render + gửi mail NCC. Thiếu email → bỏ qua người đó; gửi lỗi → log WARN, đếm lỗi, **không rollback** | `ReturnMailSender` (2.9.5) |
+| 7–8 | Duyệt `mailQueue`: với mỗi đơn render + gửi mail BNH, rồi render + gửi mail NCC [GĐ]. Thiếu email → bỏ qua người đó; gửi lỗi → log WARN, đếm lỗi, **không rollback** | `ReturnMailSender` (2.9.5) |
 | 9 | `batch_log` SUCCESS: `total_count`, `success_count`, `skipped_count`, `error_count` (2.9.7) | `BatchLogService.finish` |
 | E | Lỗi ở bước 1 → 5 → rollback T1 (đơn, lịch sử, sức chứa không đổi), `batch_log` FAILED, **không gửi mail nào** | 2.9.6 |
 
 **Vì sao gửi mail sau commit, không gửi trong transaction:** nếu gửi trong T1 mà T1 rollback thì khách đã nhận mail "hoàn hàng" cho đơn vẫn ở trạng thái 3. Gửi sau commit đảm bảo mail chỉ đi khi đơn **đã** là 4 và đã có lịch sử (NFR-07). Đổi lại, mail có thể mất nếu BE dừng giữa pha 2 (at-most-once, xem 2.9.6 E-08). `ReturnService.run` không gắn `@Transactional`; T1 chạy bằng `TransactionTemplate`, sau đó gọi `ReturnMailSender` đồng bộ trên cùng thread để giữ đúng thứ tự (cụ thể hóa AD-07).
+
+**Sequence diagram BATCH-02**, tách 2 hình theo 2 pha của lượt chạy. Số bước trong message trùng cột **Bước** ở bảng trên, quy ước vẽ theo SD-01 → SD-08 (2.7.0).
+
+![Sequence BATCH-02 – Pha 1: transaction T1 (cập nhật đơn, lịch sử, sức chứa)](images/b9/b9-seq-p1.png)
+
+![Sequence BATCH-02 – Pha 2: gửi mail sau commit](images/b9/b9-seq-p2.png)
 
 ### 2.9.4 Mẫu mail (mail template)
 
@@ -1685,7 +1904,7 @@ Trân trọng cảm ơn.
 public MailSummary sendAll(List<ReturnedOrder> orders) {          // orders đúng thứ tự delivered_at, id
     int sent = 0, skipped = 0, failed = 0, down = 0;
     for (ReturnedOrder o : orders) {
-        for (Kind k : List.of(Kind.RECEIVER, Kind.SUPPLIER)) {      // BNH trước, NCC sau (NFR-07)
+        for (Kind k : List.of(Kind.RECEIVER, Kind.SUPPLIER)) {      // BNH trước, NCC sau [GĐ]
             Mail mail = render(o, k);
             if (mail.to() == null || mail.to().isBlank()) { skipped++; log.warn("[RETURN] NO_EMAIL {} {}", o.orderCode(), k); continue; }
             if (down >= props.smtpDownThreshold()) { failed++; log.warn("[RETURN] SMTP_DOWN {} {}", o.orderCode(), k); continue; }
@@ -1700,7 +1919,7 @@ public MailSummary sendAll(List<ReturnedOrder> orders) {          // orders đú
 
 | Quy tắc | Lý do |
 |---|---|
-| Gửi tuần tự, 1 thread, theo `mailQueue` | Giữ đúng thứ tự đơn và BNH → NCC (NFR-07). 200 mail/lượt nên không cần gửi song song |
+| Gửi tuần tự, 1 thread, theo `mailQueue` | Giữ đúng thứ tự đơn (NFR-07) và BNH → NCC [GĐ]. 200 mail/lượt nên không cần gửi song song |
 | Lỗi 1 mail không dừng mail sau, không rollback đơn | Q-08 |
 | SMTP không kết nối được 3 lần **liên tiếp** → ngừng thử trong lượt | Tránh 200 × 10s timeout làm lượt kéo dài. Mail còn lại tính `failed` và có log mã đơn |
 | Timeout kết nối 5s, đọc/ghi 10s | Một mail treo không giữ lượt quá lâu |
@@ -1789,7 +2008,7 @@ Cảnh báo vận hành: `error_count > 0` ở 2 lượt liên tiếp (kiểm tr
 |---|---|---|
 | `ReturnJob` | `batch` | `@Scheduled`, gọi `ReturnService.run(SCHEDULE, "system")` |
 | `ReturnService` | `service` | Lock, T1 (Q-RT-1 → Q-RT-4), gọi gửi mail sau commit, ghi `batch_log` |
-| `ReturnMailSender` | `service.mail` | Duyệt `mailQueue`, BNH → NCC, đếm sent/skipped/failed, ngưỡng SMTP sập |
+| `ReturnMailSender` | `service.mail` | Duyệt `mailQueue`, BNH → NCC [GĐ], đếm sent/skipped/failed, ngưỡng SMTP sập |
 | `MailTemplateRenderer` | `service.mail` | Đọc 2 mẫu trong `templates/mail/`, thay `{{tham số}}` |
 | `MailGateway` / `SmtpMailGateway` | `service.mail` | Interface gửi mail; bản thật bọc `JavaMailSender` (dễ thay bằng fake khi UT) |
 | `BatchLockService`, `BatchLogService`, `OrderHistoryWriter`, `WarehouseCapacityService` | `common` / `service` | Dùng chung với BATCH-01 và F-08 |
@@ -1817,6 +2036,7 @@ Hai mẫu mail lưu tại `docs/mail/` (copy nguyên vào `src/main/resources/te
 | FL-04 | Font Arial. Ngày giờ `dd/MM/yyyy HH:mm`, ngày `dd/MM/yyyy`, tháng `MM/yyyy`. Thời điểm trong tên file và nội dung lấy từ `Clock` (Asia/Ho_Chi_Minh) |
 | FL-05 | `cloneSheet` của POI không mang theo page setup và vùng in, nên code **đặt lại** khổ giấy, lề, vùng in cho mỗi sheet được clone |
 | FL-06 | File sinh ra stream thẳng về trình duyệt, không lưu trên server (AD-08) |
+| FL-07 | **Tên file** dùng mẫu định dạng Java: `yyyy` năm, `MM` tháng, `dd` ngày, `HH` giờ 0–23, `mm` phút, `ss` giây. SRS ghi `Labels_YYYYmmDD` và `Report0x_yyyyMMddHHMMSS`; thiết kế diễn giải lại thành `Labels_yyyyMMdd` và `Report0x_yyyyMMddHHmmss` vì `mm` là phút, `MM` là tháng **[GĐ, Q-17 – chờ mentor xác nhận]**. Ví dụ `Labels_20261219.xlsx`, `Report01_20261219231845.xlsx` |
 
 ### 2.10.2 File import `INB_ImportData.xlsx`
 
