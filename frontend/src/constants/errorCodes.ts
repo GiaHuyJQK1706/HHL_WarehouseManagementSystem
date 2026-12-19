@@ -19,3 +19,12 @@ export const ERROR_MESSAGES: Record<string, string> = {
   'SYSS-2000': 'Tên tài khoản không tồn tại',
   'SYSS-2001': 'Thông tin đăng nhập chưa chính xác',
 }
+
+/**
+ * Chuỗi hiển thị theo C-01: `SYSS-xxxx: <nội dung>`. Dùng `message` của BE nếu có (SYSS-0010 đã
+ * thay tham số), không thì lấy từ bảng mã.
+ */
+export function formatError(code: string, message?: string | null): string {
+  const text = message || ERROR_MESSAGES[code] || ERROR_MESSAGES['SYSS-0002']!
+  return `${code}: ${text}`
+}
