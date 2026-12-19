@@ -10,7 +10,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
-/** Smoke IT bước 4.3: Flyway V1-V3 chạy được và seed đúng 20 / 5950 / 5 / 4 / 30. */
+/** Smoke IT bước 4.3: Flyway V1-V4 chạy được và seed đúng 20 / 5950 / 5 / 4 / 30. */
 @SpringBootTest
 @ActiveProfiles("test")
 @Import(TestcontainersConfiguration.class)
