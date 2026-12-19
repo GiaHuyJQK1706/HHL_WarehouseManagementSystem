@@ -4,7 +4,8 @@ import java.util.Arrays;
 import java.util.Optional;
 
 /**
- * Bảng mã trả về dùng trong API (thiết kế 2.6.3). SYSS-0011, 0012, 0013 là mã bổ sung theo Q-07.
+ * Bảng mã trả về dùng trong API (thiết kế 2.6.3). SYSS-0011, 0012, 0013 là mã bổ sung theo Q-07;
+ * SYSS-0014 (xuất nhãn) theo Q-15, SYSS-1101 chỉ dùng cho Xác nhận giao.
  *
  * <p>SYSS-0010 nhận tham số, ví dụ {@code format("15 ngày")} → "Giá trị vượt quá quy định 15 ngày".
  */
@@ -22,6 +23,7 @@ public enum ErrorCode {
     SYSS_0011("SYSS-0011", "Thông tin bắt buộc nhập"),
     SYSS_0012("SYSS-0012", "File không đúng định dạng/mẫu"),
     SYSS_0013("SYSS-0013", "Thời gian bắt đầu lớn hơn thời gian kết thúc"),
+    SYSS_0014("SYSS-0014", "Đơn hàng không ở trạng thái cho phép xuất nhãn"),
     SYSS_1100("SYSS-1100", "Đơn hàng không tồn tại trong hệ thống"),
     SYSS_1101("SYSS-1101", "Đơn hàng không ở trạng thái xác nhận"),
     SYSS_2000("SYSS-2000", "Tên tài khoản không tồn tại"),

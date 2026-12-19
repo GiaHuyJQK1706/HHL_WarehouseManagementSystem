@@ -17,4 +17,11 @@ class ErrorCodeTest {
         assertThat(ErrorCode.fromCode("SYSS-1101")).contains(ErrorCode.SYSS_1101);
         assertThat(ErrorCode.fromCode("SYSS-9999")).isEmpty();
     }
+
+    @Test
+    void labelExportHasOwnStatusCode() {
+        assertThat(ErrorCode.SYSS_0014.message())
+                .isEqualTo("Đơn hàng không ở trạng thái cho phép xuất nhãn");
+        assertThat(ErrorCode.SYSS_1101.message()).isEqualTo("Đơn hàng không ở trạng thái xác nhận");
+    }
 }

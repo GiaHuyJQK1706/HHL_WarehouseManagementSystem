@@ -13,6 +13,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   'SYSS-0011': 'Thông tin bắt buộc nhập',
   'SYSS-0012': 'File không đúng định dạng/mẫu',
   'SYSS-0013': 'Thời gian bắt đầu lớn hơn thời gian kết thúc',
+  'SYSS-0014': 'Đơn hàng không ở trạng thái cho phép xuất nhãn',
   'SYSS-1100': 'Đơn hàng không tồn tại trong hệ thống',
   'SYSS-1101': 'Đơn hàng không ở trạng thái xác nhận',
   'SYSS-2000': 'Tên tài khoản không tồn tại',
