@@ -1,24 +1,41 @@
 package com.hhl.wms.common;
 
+import com.hhl.wms.common.ApiResponse.FieldErrorItem;
+import java.util.List;
 import org.springframework.http.HttpStatus;
 
 /**
  * Lỗi nghiệp vụ có mã SYSS và HTTP status, được {@link GlobalExceptionHandler} chuyển thành
  * response chuẩn.
+ *
+ * <p>Có thể kèm {@code errors[]} cho lỗi nghiệp vụ nêu đích danh từng phần tử, ví dụ API-11: 409
+ * SYSS-0014 với {@code errors[]} liệt kê các mã đơn sai trạng thái (Q-11, Q-15).
  */
 public class BusinessException extends RuntimeException {
 
     private final ErrorCode errorCode;
     private final HttpStatus status;
+    private final List<FieldErrorItem> errors;
 
     public BusinessException(ErrorCode errorCode, HttpStatus status) {
         this(errorCode, status, errorCode.message());
     }
 
     public BusinessException(ErrorCode errorCode, HttpStatus status, String message) {
+        this(errorCode, status, message, List.of());
+    }
+
+    public BusinessException(
+            ErrorCode errorCode, HttpStatus status, String message, List<FieldErrorItem> errors) {
         super(message);
         this.errorCode = errorCode;
         this.status = status;
+        this.errors = List.copyOf(errors);
+    }
+
+    /** Thêm chi tiết {@code errors[]} vào lỗi nghiệp vụ, giữ nguyên mã, HTTP status và message. */
+    public BusinessException withErrors(List<FieldErrorItem> details) {
+        return new BusinessException(errorCode, status, getMessage(), details);
     }
 
     /** SYSS-0010 có tham số, ví dụ {@code limitExceeded("10 đơn hàng")}. */
@@ -43,5 +60,9 @@ public class BusinessException extends RuntimeException {
 
     public HttpStatus getStatus() {
         return status;
+    }
+
+    public List<FieldErrorItem> getErrors() {
+        return errors;
     }
 }

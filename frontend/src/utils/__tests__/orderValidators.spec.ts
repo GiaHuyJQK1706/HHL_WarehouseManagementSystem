@@ -42,7 +42,7 @@ describe('orderValidators (cùng quy tắc với BE OrderInputValidator)', () =>
     validator({}, '09a', (e?: string | Error) => errors.push(e as Error | undefined), {}, {})
     validator({}, '0912', (e?: string | Error) => errors.push(e as Error | undefined), {}, {})
 
-    expect(errors[0]?.message).toBe('Chuỗi chỉ bao gồm số')
+    expect(errors[0]?.message).toBe('SYSS-0004: Chuỗi chỉ bao gồm số')
     expect(errors[1]).toBeUndefined()
   })
 })

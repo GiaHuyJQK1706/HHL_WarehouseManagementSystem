@@ -2,11 +2,12 @@
 // SCR-01 Đăng nhập (thiết kế 2.5.1, API-01)
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 
 import { login } from '@/api/auth'
-import { ERROR_MESSAGES } from '@/constants/errorCodes'
+import { formatError } from '@/constants/errorCodes'
 import { useAuthStore } from '@/stores/auth'
-import { getErrorMessage } from '@/utils/apiError'
+import { getErrorMessage, isClientError } from '@/utils/apiError'
 import { safeRedirect } from '@/utils/redirect'
 
 const auth = useAuthStore()
@@ -19,11 +20,12 @@ const loading = ref(false)
 const errorMessage = ref('')
 
 /**
- * Validate phía client (SCR-01): trống → SYSS-0011. Username/mã kho xét sau khi trim; mật khẩu
+ * Validate phía client (SCR-01, F-01 bước FE validate): trống → SYSS-0011, hiện dưới field dạng
+ * "SYSS-0011: Thông tin bắt buộc nhập" (C-01). Username/mã kho xét sau khi trim; mật khẩu
  * không trim nên chỉ chặn chuỗi rỗng. Độ dài tối đa đã chặn bằng maxlength của ô nhập.
  */
 function validate(): boolean {
-  const required = ERROR_MESSAGES['SYSS-0011']!
+  const required = formatError('SYSS-0011')
   errors.username = form.username.trim() ? '' : required
   errors.password = form.password ? '' : required
   errors.warehouseCode = form.warehouseCode.trim() ? '' : required
@@ -56,8 +58,13 @@ async function submit() {
     })
     await router.replace(safeRedirect(route.query.redirect))
   } catch (error) {
-    // Không phân biệt sai mật khẩu hay sai mã kho: BE trả chung SYSS-2001.
-    errorMessage.value = getErrorMessage(error)
+    // Flow SCR-01: 401 SYSS-2000/2001 hiện ở alert ⑤ (không nói rõ sai mật khẩu hay sai kho);
+    // 5xx / mất mạng hiện toast SYSS-0002.
+    if (isClientError(error)) {
+      errorMessage.value = getErrorMessage(error)
+    } else {
+      ElMessage.error(getErrorMessage(error))
+    }
   } finally {
     loading.value = false
   }

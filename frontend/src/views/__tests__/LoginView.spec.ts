@@ -73,7 +73,7 @@ describe('LoginView (SCR-01)', () => {
     await fill(wrapper, 'K-YL')
 
     expect(wrapper.find('[data-test=login-error]').text()).toContain(
-      'Thông tin đăng nhập chưa chính xác',
+      'SYSS-2001: Thông tin đăng nhập chưa chính xác',
     )
     expect(useAuthStore().isAuthenticated).toBe(false)
   })
@@ -88,10 +88,22 @@ describe('LoginView (SCR-01)', () => {
     // el-form-item hiện lỗi sau debounce 100ms.
     await vi.waitFor(() =>
       expect(wrapper.findAll('.el-form-item__error').map((e) => e.text())).toEqual([
-        'Thông tin bắt buộc nhập',
-        'Thông tin bắt buộc nhập',
-        'Thông tin bắt buộc nhập',
+        'SYSS-0011: Thông tin bắt buộc nhập',
+        'SYSS-0011: Thông tin bắt buộc nhập',
+        'SYSS-0011: Thông tin bắt buộc nhập',
       ]),
+    )
+  })
+
+  it('mất mạng / 5xx: hiện toast SYSS-0002, không hiện alert', async () => {
+    vi.mocked(login).mockRejectedValue(new AxiosError('Network Error', 'ERR_NETWORK'))
+    const wrapper = await mountAt('/login')
+
+    await fill(wrapper, 'K-MD')
+
+    expect(wrapper.find('[data-test=login-error]').exists()).toBe(false)
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('SYSS-0002: Không kết nối được máy chủ'),
     )
   })
 })

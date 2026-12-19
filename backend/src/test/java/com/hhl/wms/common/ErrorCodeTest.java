@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 class ErrorCodeTest {
 
     @Test
-    void limitMessageIncludesParameter() {
+    void cm07_limitMessageIncludesParameter() {
         assertThat(ErrorCode.SYSS_0010.format("15 ngày"))
                 .isEqualTo("Giá trị vượt quá quy định 15 ngày");
     }

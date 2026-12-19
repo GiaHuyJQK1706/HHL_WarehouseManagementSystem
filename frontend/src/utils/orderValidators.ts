@@ -1,6 +1,6 @@
 import type { FormItemRule } from 'element-plus'
 
-import { ERROR_MESSAGES } from '@/constants/errorCodes'
+import { formatError } from '@/constants/errorCodes'
 
 /**
  * Quy tắc validate NCC/BNH (thiết kế 2.5.4), giống hệt BE `OrderInputValidator` để form báo lỗi
@@ -59,13 +59,13 @@ export function checkCoordinate(value: Value, limit: 90 | 180): string | null {
   return sign === '-' ? 'SYSS-0006' : 'SYSS-0007'
 }
 
-/** Bọc 1 hàm kiểm tra thành rule Element Plus, message dạng "Thông tin bắt buộc nhập". */
+/** Bọc 1 hàm kiểm tra thành rule Element Plus, message dạng "SYSS-0011: Thông tin bắt buộc nhập" (C-01). */
 function rule(check: (v: Value) => string | null): FormItemRule {
   return {
     trigger: 'blur',
     validator: (_rule, value: Value, callback) => {
       const code = check(value)
-      callback(code ? new Error(ERROR_MESSAGES[code]) : undefined)
+      callback(code ? new Error(formatError(code)) : undefined)
     },
   }
 }

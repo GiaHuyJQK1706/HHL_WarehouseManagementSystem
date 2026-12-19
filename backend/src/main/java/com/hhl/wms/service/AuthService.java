@@ -71,11 +71,12 @@ public class AuthService {
                 users.findByUsername(username)
                         .orElseThrow(() -> fail(ErrorCode.SYSS_2000, username, clientIp, "user"));
 
+        // Theo sequence F-01: lấy kho của user rồi xét chung 1 điều kiện. Sai mật khẩu hay sai kho
+        // đều là SYSS-2001 nên client không phân biệt được (2.11.2); log vẫn ghi rõ lý do.
+        List<Warehouse> managed = warehouses.findManagedBy(user.getId());
         if (!passwordEncoder.matches(req.password(), user.getPasswordHash())) {
             throw fail(ErrorCode.SYSS_2001, username, clientIp, "password");
         }
-
-        List<Warehouse> managed = warehouses.findManagedBy(user.getId());
         Warehouse current =
                 managed.stream()
                         .filter(w -> w.getCode().equals(warehouseCode))

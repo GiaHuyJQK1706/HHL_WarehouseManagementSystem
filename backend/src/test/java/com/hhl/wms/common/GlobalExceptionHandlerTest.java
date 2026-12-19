@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -21,7 +22,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
-/** Test plan CM-04 → CM-07 và các lỗi input chuẩn của Spring MVC. */
+/** Test plan CM-03 → CM-06 và các lỗi input chuẩn của Spring MVC. */
 class GlobalExceptionHandlerTest {
 
     private MockMvc mvc;
@@ -35,7 +36,7 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void validationErrorsReturnAllFieldsWithCodes() throws Exception {
+    void cm03_validationErrorsReturnAllFieldsWithCodes() throws Exception {
         String body = "{\"name\":\"\",\"phone\":\"012345678901\"}";
 
         mvc.perform(post("/dummy").contentType(MediaType.APPLICATION_JSON).content(body))
@@ -47,7 +48,7 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void businessExceptionKeepsStatusAndCode() throws Exception {
+    void cm04_businessExceptionKeepsStatusAndCode() throws Exception {
         mvc.perform(get("/dummy/conflict"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("SYSS-1101"))
@@ -55,7 +56,7 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void unexpectedErrorHidesDetails() throws Exception {
+    void cm06_unexpectedErrorHidesDetails() throws Exception {
         mvc.perform(get("/dummy/boom"))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.code").value("SYSS-0002"))
@@ -64,11 +65,20 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void cm06_uploadTooLargeReturns413WithLimit() throws Exception {
+    void cm05_uploadTooLargeReturns413WithLimit() throws Exception {
         mvc.perform(get("/dummy/upload"))
                 .andExpect(status().isContentTooLarge())
                 .andExpect(jsonPath("$.code").value("SYSS-0010"))
                 .andExpect(jsonPath("$.message").value("Giá trị vượt quá quy định 5 MB"));
+    }
+
+    @Test
+    void businessExceptionCanListOffendingItems() throws Exception {
+        mvc.perform(get("/dummy/labels"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SYSS-0014"))
+                .andExpect(jsonPath("$.errors[0].field").value("orderCodes[1]"))
+                .andExpect(jsonPath("$.errors[0].code").value("SYSS-0014"));
     }
 
     @Test
@@ -140,6 +150,15 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/dummy/param")
         ApiResponse<Integer> param(@RequestParam int page) {
             return ApiResponse.ok(page);
+        }
+
+        @GetMapping("/dummy/labels")
+        void labels() {
+            throw new BusinessException(ErrorCode.SYSS_0014, HttpStatus.CONFLICT)
+                    .withErrors(
+                            List.of(
+                                    new ApiResponse.FieldErrorItem(
+                                            "orderCodes[1]", "SYSS-0014", "DH-261207-00002")));
         }
 
         @GetMapping("/dummy/upload")
