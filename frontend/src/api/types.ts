@@ -1,5 +1,7 @@
 /** Kiểu dữ liệu dùng chung với BE (thiết kế 2.6.1). */
 
+import type { OrderStatusValue } from '@/constants/orderStatus'
+
 export interface FieldErrorItem {
   field: string
   code: string
@@ -33,9 +35,34 @@ export interface Warehouse {
   available: number
 }
 
+/** API-03: lý do giao thất bại LD1–LD5. */
 export interface FailReason {
   code: string
+  description: string
+}
+
+/** NCC / BNH trên 1 dòng danh sách đơn. */
+export interface PartyView {
   name: string
+  address: string
+  phone: string
+  email: string | null
+}
+
+/** 1 dòng của API-04. Thời gian là chuỗi ISO-8601 có offset (+07:00). */
+export interface OrderListItem {
+  orderCode: string
+  createdAt: string
+  status: OrderStatusValue
+  statusName: string
+  /** `null` khi đơn còn trạng thái Mới (chưa điều phối vào kho). */
+  warehouse: { code: string; name: string } | null
+  supplier: PartyView
+  receiver: PartyView
+  storedAt: string | null
+  deliveredAt: string | null
+  failCount: number
+  returnedAt: string | null
 }
 
 /** API-01 request. */
