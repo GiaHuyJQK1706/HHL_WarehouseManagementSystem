@@ -1,0 +1,186 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import ElementPlus, { ElMessage } from 'element-plus'
+
+import router from '@/router'
+import { fetchWarehouses } from '@/api/masterData'
+import { searchOrders } from '@/api/orders'
+import type { OrderListItem, PageResponse } from '@/api/types'
+import { useAuthStore } from '@/stores/auth'
+import OrderListView from '../OrderListView.vue'
+
+vi.mock('@/api/orders', () => ({ searchOrders: vi.fn<typeof searchOrders>() }))
+vi.mock('@/api/masterData', () => ({ fetchWarehouses: vi.fn<typeof fetchWarehouses>() }))
+
+const party = { name: 'Cty ABC', address: '5 Trần Duy Hưng', phone: '0901111222', email: null }
+
+/** Đơn số n; mặc định Lưu kho nên chọn được để xuất nhãn. */
+function order(n: number, status: OrderListItem['status'] = 1): OrderListItem {
+  return {
+    orderCode: `DH-261130-${String(n).padStart(5, '0')}`,
+    createdAt: '2026-11-30T09:15:00+07:00',
+    status,
+    statusName: '',
+    warehouse: status === 0 ? null : { code: 'K-MD', name: 'Kho Mỹ Đình' },
+    supplier: party,
+    receiver: { ...party, name: 'Trần Thị Bình' },
+    storedAt: null,
+    deliveredAt: null,
+    failCount: 0,
+    returnedAt: null,
+  }
+}
+
+function pageOf(
+  items: OrderListItem[],
+  page = 1,
+  totalItems = items.length,
+): PageResponse<OrderListItem> {
+  return { items, page, size: 10, totalItems, totalPages: Math.ceil(totalItems / 10) }
+}
+
+async function mountView() {
+  await router.push('/orders')
+  const wrapper = mount(OrderListView, { global: { plugins: [ElementPlus, router] } })
+  await flushPromises()
+  return wrapper
+}
+
+type Wrapper = Awaited<ReturnType<typeof mountView>>
+
+async function check(wrapper: Wrapper, n: number) {
+  await wrapper.find(`[data-test="check-${order(n).orderCode}"] input`).setValue(true)
+}
+
+const labelsButton = (w: Wrapper) => w.find('[data-test=labels]')
+
+describe('OrderListView (SCR-02)', () => {
+  beforeEach(() => {
+    sessionStorage.clear()
+    setActivePinia(createPinia())
+    useAuthStore().login({
+      accessToken: 'jwt',
+      username: 'user01',
+      warehouseCode: 'K-MD',
+      managedWarehouseCodes: ['K-MD'],
+    })
+    vi.mocked(searchOrders).mockReset()
+    vi.mocked(fetchWarehouses).mockReset().mockResolvedValue([])
+    vi.restoreAllMocks()
+  })
+
+  it('mở màn: lọc mặc định theo kho đăng nhập, trang 1, 10 dòng', async () => {
+    vi.mocked(searchOrders).mockResolvedValue(pageOf([order(1), order(2, 0)], 1, 128))
+    const wrapper = await mountView()
+
+    expect(searchOrders).toHaveBeenCalledWith({
+      orderCode: '',
+      phone: '',
+      statuses: [],
+      warehouseCodes: ['K-MD'],
+      page: 1,
+      size: 10,
+    })
+    expect(wrapper.find('[data-test=total]').text()).toBe('Tổng: 128 đơn')
+    expect(wrapper.text()).toContain('DH-261130-00001')
+    expect(wrapper.text()).toContain('30/11/2026 09:15')
+    // Đơn mới chưa có kho: ô kho hiện "–" và checkbox bị khóa.
+    expect(wrapper.text()).toContain('–')
+    expect(
+      wrapper.find(`[data-test="check-${order(2).orderCode}"] input`).attributes('disabled'),
+    ).toBeDefined()
+  })
+
+  it('không có đơn: hiện "Không có đơn hàng phù hợp"', async () => {
+    vi.mocked(searchOrders).mockResolvedValue(pageOf([]))
+    const wrapper = await mountView()
+    expect(wrapper.text()).toContain('Không có đơn hàng phù hợp')
+  })
+
+  it('SĐT có ký tự khác số → SYSS-0004 dưới field, không gọi API', async () => {
+    vi.mocked(searchOrders).mockResolvedValue(pageOf([]))
+    const wrapper = await mountView()
+    vi.mocked(searchOrders).mockClear()
+
+    await wrapper.find('[data-test=phone]').setValue('09a')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(searchOrders).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(wrapper.text()).toContain('SYSS-0004: Chuỗi chỉ bao gồm số'))
+  })
+
+  it('Tìm kiếm: trim điều kiện, về trang 1; Xóa điều kiện: về kho đăng nhập', async () => {
+    vi.mocked(searchOrders).mockResolvedValue(pageOf([]))
+    const wrapper = await mountView()
+
+    await wrapper.find('[data-test=order-code]').setValue('  dh-2611 ')
+    await wrapper.find('[data-test=order-code]').trigger('keyup', { key: 'Enter' })
+    await flushPromises()
+    expect(searchOrders).toHaveBeenLastCalledWith(
+      expect.objectContaining({ orderCode: 'dh-2611', page: 1, warehouseCodes: ['K-MD'] }),
+    )
+
+    await wrapper.find('[data-test=reset]').trigger('click')
+    await flushPromises()
+    expect(searchOrders).toHaveBeenLastCalledWith(
+      expect.objectContaining({ orderCode: '', warehouseCodes: ['K-MD'] }),
+    )
+    expect((wrapper.find('[data-test=order-code]').element as HTMLInputElement).value).toBe('')
+  })
+
+  it('FE-06: chưa chọn đơn → nút Xuất nhãn khóa', async () => {
+    vi.mocked(searchOrders).mockResolvedValue(pageOf([order(1)]))
+    const wrapper = await mountView()
+    expect(labelsButton(wrapper).text()).toContain('Xuất nhãn (0/10)')
+    expect(labelsButton(wrapper).attributes('disabled')).toBeDefined()
+  })
+
+  it('FE-05: chọn 10 đơn → nút bật, hiện 10/10; FE-07: đơn thứ 11 bị chặn với SYSS-0010', async () => {
+    const error = vi.spyOn(ElMessage, 'error')
+    vi.mocked(searchOrders).mockResolvedValue(
+      pageOf(Array.from({ length: 11 }, (_, i) => order(i + 1, i % 2 ? 3 : 1))),
+    )
+    const wrapper = await mountView()
+
+    for (let n = 1; n <= 10; n++) await check(wrapper, n)
+    expect(labelsButton(wrapper).text()).toContain('Xuất nhãn (10/10)')
+    expect(labelsButton(wrapper).attributes('disabled')).toBeUndefined()
+
+    await check(wrapper, 11)
+    expect(error).toHaveBeenCalledWith('SYSS-0010: Giá trị vượt quá quy định 10 đơn hàng')
+    expect(labelsButton(wrapper).text()).toContain('Xuất nhãn (10/10)')
+    // Element Plus vẽ ô tick theo class is-checked (lấy từ model), không theo input gốc.
+    const eleventh = wrapper.find(`[data-test="check-${order(11).orderCode}"]`)
+    expect(eleventh.classes()).not.toContain('is-checked')
+    expect(wrapper.find(`[data-test="check-${order(10).orderCode}"]`).classes()).toContain(
+      'is-checked',
+    )
+  })
+
+  it('giữ đơn đã chọn khi chuyển trang và khi mở lại màn (NV-02)', async () => {
+    vi.mocked(searchOrders).mockResolvedValueOnce(pageOf([order(1)], 1, 12))
+    const wrapper = await mountView()
+    await check(wrapper, 1)
+
+    vi.mocked(searchOrders).mockResolvedValueOnce(pageOf([order(11)], 2, 12))
+    await wrapper.find('[data-test=pager] .btn-next').trigger('click')
+    await flushPromises()
+    expect(searchOrders).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }))
+    expect(labelsButton(wrapper).text()).toContain('(1/10)')
+
+    wrapper.unmount()
+    vi.mocked(searchOrders).mockResolvedValueOnce(pageOf([order(11)], 2, 12))
+    const again = await mountView()
+    expect(searchOrders).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }))
+    expect(labelsButton(again).text()).toContain('(1/10)')
+  })
+
+  it('lỗi hệ thống khi tải danh sách → toast SYSS-0002', async () => {
+    const error = vi.spyOn(ElMessage, 'error')
+    vi.mocked(searchOrders).mockRejectedValue(new Error('boom'))
+    await mountView()
+    expect(error).toHaveBeenCalledWith('SYSS-0002: Thất bại')
+  })
+})

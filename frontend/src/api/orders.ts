@@ -1,0 +1,35 @@
+import http from './http'
+import type { ApiResponse, OrderListItem, PageResponse } from './types'
+
+/** Query của API-04; trường rỗng được bỏ đi trước khi gửi. */
+export interface OrderSearchParams {
+  orderCode?: string
+  phone?: string
+  statuses?: number[]
+  warehouseCodes?: string[]
+  page: number
+  size: number
+}
+
+/**
+ * API-04 `GET /api/orders`. Mảng gửi dạng lặp tham số `statuses=0&statuses=3` (Spring bind được),
+ * nên tắt kiểu mặc định `statuses[]=0` của axios bằng `indexes: null`.
+ */
+export async function searchOrders(
+  params: OrderSearchParams,
+): Promise<PageResponse<OrderListItem>> {
+  const res = await http.get<ApiResponse<PageResponse<OrderListItem>>>('/orders', {
+    params: compact(params),
+    paramsSerializer: { indexes: null },
+  })
+  return res.data.data!
+}
+
+/** Bỏ chuỗi rỗng / mảng rỗng: "không lọc" thì không gửi tham số. */
+function compact(params: OrderSearchParams): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(params).filter(
+      ([, v]) => v !== '' && v != null && !(Array.isArray(v) && !v.length),
+    ),
+  )
+}
