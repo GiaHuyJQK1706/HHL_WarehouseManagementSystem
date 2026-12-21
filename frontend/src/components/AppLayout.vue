@@ -1,10 +1,15 @@
 <script setup lang="ts">
-import { useRouter } from 'vue-router'
+import { computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
 const router = useRouter()
+const route = useRoute()
+
+/** Menu sáng theo nhóm: /orders/new, /orders/DH-… vẫn thuộc "Đơn hàng". */
+const activeMenu = computed(() => (route.path.startsWith('/reports') ? '/reports' : '/orders'))
 
 function logout() {
   auth.logout()
@@ -16,7 +21,7 @@ function logout() {
   <el-container class="layout">
     <el-header class="header">
       <strong>WMS</strong>
-      <el-menu mode="horizontal" router :default-active="$route.path" class="menu">
+      <el-menu mode="horizontal" router :default-active="activeMenu" class="menu">
         <el-menu-item index="/orders">Đơn hàng</el-menu-item>
         <el-menu-item index="/reports">Báo cáo</el-menu-item>
       </el-menu>

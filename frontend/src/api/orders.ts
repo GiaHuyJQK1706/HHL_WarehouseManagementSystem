@@ -1,5 +1,11 @@
 import http from './http'
-import type { ApiResponse, OrderListItem, PageResponse } from './types'
+import type {
+  ApiResponse,
+  CreateOrderRequest,
+  CreateOrderResponse,
+  OrderListItem,
+  PageResponse,
+} from './types'
 
 /** Query của API-04; trường rỗng được bỏ đi trước khi gửi. */
 export interface OrderSearchParams {
@@ -32,4 +38,10 @@ function compact(params: OrderSearchParams): Record<string, unknown> {
       ([, v]) => v !== '' && v != null && !(Array.isArray(v) && !v.length),
     ),
   )
+}
+
+/** API-05 `POST /api/orders`: trả mã đơn vừa sinh. Lỗi field (400) để màn hình gắn dưới từng ô. */
+export async function createOrder(body: CreateOrderRequest): Promise<CreateOrderResponse> {
+  const res = await http.post<ApiResponse<CreateOrderResponse>>('/orders', body)
+  return res.data.data!
 }

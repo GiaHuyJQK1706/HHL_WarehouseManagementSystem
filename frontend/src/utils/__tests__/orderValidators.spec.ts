@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { checkCoordinate, checkEmail, checkPhone, checkText, partyRules } from '../orderValidators'
+import {
+  checkCoordinate,
+  checkEmail,
+  checkPhone,
+  checkText,
+  validateParty,
+} from '../orderValidators'
 
 describe('orderValidators (cùng quy tắc với BE OrderInputValidator)', () => {
   it('tên/địa chỉ: bắt buộc và giới hạn độ dài', () => {
@@ -36,13 +42,20 @@ describe('orderValidators (cùng quy tắc với BE OrderInputValidator)', () =>
     expect(checkCoordinate(105.8133, 180)).toBeNull()
   })
 
-  it('rule Element Plus trả message theo mã SYSS', () => {
-    const validator = partyRules().phone[0]!.validator!
-    const errors: (Error | undefined)[] = []
-    validator({}, '09a', (e?: string | Error) => errors.push(e as Error | undefined), {}, {})
-    validator({}, '0912', (e?: string | Error) => errors.push(e as Error | undefined), {}, {})
-
-    expect(errors[0]?.message).toBe('SYSS-0004: Chuỗi chỉ bao gồm số')
-    expect(errors[1]).toBeUndefined()
+  it('validateParty trả mọi lỗi dạng "SYSS-xxxx: nội dung"', () => {
+    expect(
+      validateParty({
+        name: ' ',
+        address: '12 Láng Hạ',
+        phone: '09a',
+        email: '',
+        latitude: '91',
+        longitude: '105.8',
+      }),
+    ).toEqual({
+      name: 'SYSS-0011: Thông tin bắt buộc nhập',
+      phone: 'SYSS-0004: Chuỗi chỉ bao gồm số',
+      latitude: 'SYSS-0007: Số vượt quá giá trị tối đa',
+    })
   })
 })

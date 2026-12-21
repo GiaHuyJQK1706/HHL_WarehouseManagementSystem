@@ -1,5 +1,3 @@
-import type { FormItemRule } from 'element-plus'
-
 import { formatError } from '@/constants/errorCodes'
 
 /**
@@ -59,28 +57,54 @@ export function checkCoordinate(value: Value, limit: 90 | 180): string | null {
   return sign === '-' ? 'SYSS-0006' : 'SYSS-0007'
 }
 
-/** Bọc 1 hàm kiểm tra thành rule Element Plus, message dạng "SYSS-0011: Thông tin bắt buộc nhập" (C-01). */
-function rule(check: (v: Value) => string | null): FormItemRule {
-  return {
-    trigger: 'blur',
-    validator: (_rule, value: Value, callback) => {
-      const code = check(value)
-      callback(code ? new Error(formatError(code)) : undefined)
-    },
+/** 1 bên (NCC hoặc BNH) trên form, giữ dạng chuỗi như BE `PartyInput` để không mất số 0 đầu/độ chính xác. */
+export interface PartyForm {
+  name: string
+  address: string
+  phone: string
+  email: string
+  latitude: string
+  longitude: string
+}
+
+export type PartyFieldName = keyof PartyForm
+
+export const PARTY_FIELDS: readonly PartyFieldName[] = [
+  'name',
+  'address',
+  'phone',
+  'email',
+  'latitude',
+  'longitude',
+]
+
+/** Kiểm 1 field, trả mã SYSS hoặc `null`. */
+export function checkPartyField(field: PartyFieldName, value: Value): string | null {
+  switch (field) {
+    case 'name':
+      return checkText(value, LIMITS.name)
+    case 'address':
+      return checkText(value, LIMITS.address)
+    case 'phone':
+      return checkPhone(value)
+    case 'email':
+      return checkEmail(value)
+    case 'latitude':
+      return checkCoordinate(value, 90)
+    case 'longitude':
+      return checkCoordinate(value, 180)
   }
 }
 
-/** Rule cho 1 bên (NCC hoặc BNH), dùng: `rules = { supplier: ..., ... }` theo `prop` của form. */
-export function partyRules(): Record<
-  'name' | 'address' | 'phone' | 'email' | 'latitude' | 'longitude',
-  FormItemRule[]
-> {
-  return {
-    name: [rule((v) => checkText(v, LIMITS.name))],
-    address: [rule((v) => checkText(v, LIMITS.address))],
-    phone: [rule(checkPhone)],
-    email: [rule(checkEmail)],
-    latitude: [rule((v) => checkCoordinate(v, 90))],
-    longitude: [rule((v) => checkCoordinate(v, 180))],
+/**
+ * Kiểm cả 1 bên như BE `OrderInputValidator.validateParty`: trả `{ field: "SYSS-xxxx: nội dung" }`
+ * cho các field lỗi (C-01), rỗng nếu hợp lệ.
+ */
+export function validateParty(party: PartyForm): Partial<Record<PartyFieldName, string>> {
+  const errors: Partial<Record<PartyFieldName, string>> = {}
+  for (const field of PARTY_FIELDS) {
+    const code = checkPartyField(field, party[field])
+    if (code) errors[field] = formatError(code)
   }
+  return errors
 }
