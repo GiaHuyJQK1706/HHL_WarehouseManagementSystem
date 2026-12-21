@@ -12,23 +12,44 @@ import static org.mockito.Mockito.when;
 
 import com.hhl.wms.common.BusinessException;
 import com.hhl.wms.common.ErrorCode;
+import com.hhl.wms.common.HistoryEntry;
+import com.hhl.wms.common.OrderCodeGenerator;
+import com.hhl.wms.common.OrderHistoryWriter;
 import com.hhl.wms.common.PageResponse;
+import com.hhl.wms.common.validation.PartyInput;
+import com.hhl.wms.config.ClockConfig;
+import com.hhl.wms.dto.order.CreateOrderRequest;
+import com.hhl.wms.dto.order.CreateOrderResponse;
 import com.hhl.wms.dto.order.OrderListItem;
 import com.hhl.wms.dto.order.OrderSearchCriteria;
+import com.hhl.wms.repository.OrderCommandRepository;
 import com.hhl.wms.repository.OrderQueryRepository;
 import com.hhl.wms.repository.OrderQueryRepository.Filter;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 
-/** F-02 ở mức service: chuẩn hóa điều kiện, đổi mã kho, bỏ Q-LS-2 khi không cần. */
+/** F-02 (chuẩn hóa điều kiện, đổi mã kho, bỏ Q-LS-2 khi không cần) và F-03 ở mức service. */
 class OrderServiceTest {
 
     private final OrderQueryRepository repo = mock(OrderQueryRepository.class);
     private final WarehouseCodeCache cache = mock(WarehouseCodeCache.class);
-    private final OrderService service = new OrderService(repo, cache);
+    private final OrderCommandRepository command = mock(OrderCommandRepository.class);
+    private final OrderCodeGenerator codes = mock(OrderCodeGenerator.class);
+    private final OrderHistoryWriter history = mock(OrderHistoryWriter.class);
+
+    /** 17:30 UTC ngày 30/11 = 00:30 ngày 01/12 giờ VN: kiểm mã đơn lấy ngày theo giờ VN. */
+    private final Clock clock =
+            Clock.fixed(Instant.parse("2026-11-30T17:30:00Z"), ClockConfig.ZONE);
+
+    private final OrderService service =
+            new OrderService(repo, command, cache, codes, history, clock);
 
     @Test
     void defaultsToFirstPageOfTen() {
@@ -97,6 +118,57 @@ class OrderServiceTest {
                                             "warehouseCodes[2]=SYSS-0005");
                         });
         verify(repo, never()).count(any());
+    }
+
+    @Test
+    void createUsesVietnamDateAndSameTimestampEverywhere() {
+        LocalDate vnToday = LocalDate.of(2026, 12, 1);
+        OffsetDateTime now = OffsetDateTime.parse("2026-12-01T00:30:00+07:00");
+        when(codes.next(vnToday)).thenReturn("DH-261201-00001");
+        when(command.insertNew(any(), any(), any(), any(), any())).thenReturn(42L);
+
+        CreateOrderResponse res =
+                service.create(
+                        new CreateOrderRequest(
+                                party("  Cty May  ", " lienhe@mayhn.vn "), party("An", "  ")),
+                        "user01");
+
+        assertThat(res)
+                .isEqualTo(new CreateOrderResponse("DH-261201-00001", now, 0, "Đơn hàng mới"));
+        // Lưu bản đã trim, email trống → null.
+        verify(command)
+                .insertNew(
+                        "DH-261201-00001",
+                        new PartyInput(
+                                "Cty May",
+                                "12 Láng Hạ",
+                                "0912345678",
+                                "lienhe@mayhn.vn",
+                                "21.0133",
+                                "105.8133"),
+                        new PartyInput(
+                                "An", "12 Láng Hạ", "0912345678", null, "21.0133", "105.8133"),
+                        now,
+                        "user01");
+        verify(history).write(HistoryEntry.created(42L, "user01", now));
+    }
+
+    @Test
+    void createStopsWhenDailyLimitReached() {
+        when(codes.next(any())).thenThrow(BusinessException.limitExceeded("99999 đơn hàng/ngày"));
+
+        assertThatThrownBy(() ->
+                        service.create(
+                                new CreateOrderRequest(party("A", null), party("B", null)), "u"))
+                .isInstanceOfSatisfying(
+                        BusinessException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.SYSS_0010));
+        verify(command, never()).insertNew(any(), any(), any(), any(), any());
+        verify(history, never()).write(any());
+    }
+
+    private static PartyInput party(String name, String email) {
+        return new PartyInput(name, " 12 Láng Hạ", "0912345678 ", email, "21.0133", " 105.8133");
     }
 
     private static OrderSearchCriteria criteria(
