@@ -112,7 +112,9 @@ public class AuthService {
     /** {@code reason} chỉ để log nội bộ; client chỉ thấy mã SYSS. */
     private static BusinessException fail(
             ErrorCode code, String username, String clientIp, String reason) {
-        log.warn("LOGIN_FAIL username={} ip={} reason={}", username, clientIp, reason);
+        // Bỏ ký tự điều khiển: username chứa xuống dòng có thể giả thêm 1 dòng log.
+        String safeName = username.replaceAll("\\p{Cntrl}", "_");
+        log.warn("LOGIN_FAIL username={} ip={} reason={}", safeName, clientIp, reason);
         return new BusinessException(code, HttpStatus.UNAUTHORIZED);
     }
 }

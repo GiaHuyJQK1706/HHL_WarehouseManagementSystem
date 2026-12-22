@@ -1,5 +1,6 @@
 package com.hhl.wms.security;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -12,9 +13,12 @@ import java.time.Instant;
 import java.util.Map;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
@@ -35,6 +39,7 @@ import org.springframework.web.bind.annotation.RestController;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@ExtendWith(OutputCaptureExtension.class)
 @Import({TestcontainersConfiguration.class, AuthIT.MeController.class})
 class AuthIT {
 
@@ -83,6 +88,26 @@ class AuthIT {
         login("  user01  ", "User@123", "    k-md        ")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.warehouse.code").value("K-MD"));
+    }
+
+    @Test
+    void requestLogHasUserApiStatusButNoQuery(CapturedOutput output) throws Exception {
+        String token = validSigned(Map.of("uid", 1, "wh", "K-SS"));
+        mvc.perform(get("/api/orders?phone=0912345678").header("Authorization", "Bearer " + token));
+        mvc.perform(get("/api/orders"));
+
+        assertThat(output)
+                .contains("API user=admin GET /api/orders status=200")
+                .contains("API user=- GET /api/orders status=401")
+                .doesNotContain("0912345678");
+    }
+
+    /** Username chứa xuống dòng không được tạo thêm dòng log giả. */
+    @Test
+    void loginFailLogCannotBeForged(CapturedOutput output) throws Exception {
+        login("x\\nLOGIN_FAIL username=admin", "x", "K-SS").andExpect(status().isUnauthorized());
+
+        assertThat(output).contains("LOGIN_FAIL username=x_LOGIN_FAIL username=admin ip=127.0.0.1");
     }
 
     @Test

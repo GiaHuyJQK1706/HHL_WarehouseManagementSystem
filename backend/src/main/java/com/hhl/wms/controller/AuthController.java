@@ -25,7 +25,7 @@ public class AuthController {
     @PostMapping("/login")
     public ApiResponse<LoginResponse> login(
             @Valid @RequestBody LoginRequest req, HttpServletRequest http) {
-        // IP chỉ dùng cho log LOGIN_FAIL. Sau Nginx cần bật forward-headers-strategy để có IP thật.
+        // Chỉ dùng cho log LOGIN_FAIL. Là IP thật của client nhờ server.forward-headers-strategy.
         return ApiResponse.ok(authService.login(req, http.getRemoteAddr()));
     }
 }
