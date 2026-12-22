@@ -3,11 +3,21 @@ package com.hhl.wms.service;
 import com.hhl.wms.common.ApiResponse.FieldErrorItem;
 import com.hhl.wms.common.BusinessException;
 import com.hhl.wms.common.ErrorCode;
+import com.hhl.wms.common.HistoryEntry;
+import com.hhl.wms.common.OrderCodeGenerator;
+import com.hhl.wms.common.OrderHistoryWriter;
 import com.hhl.wms.common.PageResponse;
+import com.hhl.wms.common.validation.PartyInput;
+import com.hhl.wms.dto.order.CreateOrderRequest;
+import com.hhl.wms.dto.order.CreateOrderResponse;
 import com.hhl.wms.dto.order.OrderListItem;
 import com.hhl.wms.dto.order.OrderSearchCriteria;
+import com.hhl.wms.entity.OrderStatus;
+import com.hhl.wms.repository.OrderCommandRepository;
 import com.hhl.wms.repository.OrderQueryRepository;
 import com.hhl.wms.repository.OrderQueryRepository.Filter;
+import java.time.Clock;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -15,16 +25,56 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Nghiệp vụ đơn hàng. 5.3: F-02 danh sách đơn. */
+/** Nghiệp vụ đơn hàng: F-02 danh sách đơn (5.3), F-03 tạo đơn (5.4). */
 @Service
 public class OrderService {
 
     private final OrderQueryRepository orderQuery;
+    private final OrderCommandRepository orderCommand;
     private final WarehouseCodeCache warehouseCodes;
+    private final OrderCodeGenerator codeGenerator;
+    private final OrderHistoryWriter historyWriter;
+    private final Clock clock;
 
-    public OrderService(OrderQueryRepository orderQuery, WarehouseCodeCache warehouseCodes) {
+    public OrderService(
+            OrderQueryRepository orderQuery,
+            OrderCommandRepository orderCommand,
+            WarehouseCodeCache warehouseCodes,
+            OrderCodeGenerator codeGenerator,
+            OrderHistoryWriter historyWriter,
+            Clock clock) {
         this.orderQuery = orderQuery;
+        this.orderCommand = orderCommand;
         this.warehouseCodes = warehouseCodes;
+        this.codeGenerator = codeGenerator;
+        this.historyWriter = historyWriter;
+        this.clock = clock;
+    }
+
+    /**
+     * F-03 tạo đơn, 1 transaction. Input đã qua {@code @Valid} ở controller (bước 1).
+     *
+     * <ol>
+     *   <li>{@code now} lấy 1 lần từ {@link Clock} (giờ VN): dùng chung cho ngày của mã đơn, {@code
+     *       created_at} và lịch sử, để 3 giá trị luôn khớp nhau.
+     *   <li>Sinh mã (Q-CR-1). UPSERT khóa dòng {@code order_sequence} của ngày đến khi commit; quá
+     *       99.999 đơn/ngày → 400 SYSS-0010 và rollback toàn bộ.
+     *   <li>Insert đơn trạng thái 0, chưa có kho (Q-CR-2), rồi ghi lịch sử trạng thái 0 (Q-CR-3).
+     * </ol>
+     */
+    @Transactional
+    public CreateOrderResponse create(CreateOrderRequest req, String username) {
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        String orderCode = codeGenerator.next(now.toLocalDate());
+        // Lưu bản đã trim (validator cũng đánh giá trên bản trim) để độ dài trong DB khớp lúc kiểm.
+        PartyInput supplier = req.supplier().normalized();
+        PartyInput receiver = req.receiver().normalized();
+
+        long orderId = orderCommand.insertNew(orderCode, supplier, receiver, now, username);
+        historyWriter.write(HistoryEntry.created(orderId, username, now));
+
+        OrderStatus status = OrderStatus.NEW;
+        return new CreateOrderResponse(orderCode, now, status.value(), status.label());
     }
 
     /**

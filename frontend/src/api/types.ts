@@ -81,3 +81,30 @@ export interface LoginResponse {
   warehouse: { code: string; name: string }
   managedWarehouseCodes: string[]
 }
+
+/**
+ * 1 bên của API-05. Tọa độ gửi dạng chuỗi (BE nhận cả số lẫn chuỗi) để giữ nguyên số người dùng gõ,
+ * không bị JS làm tròn trước khi BE kiểm tra 15 chữ số thập phân.
+ */
+export interface PartyRequest {
+  name: string
+  address: string
+  phone: string
+  email: string | null
+  latitude: string
+  longitude: string
+}
+
+/** API-05 request. */
+export interface CreateOrderRequest {
+  supplier: PartyRequest
+  receiver: PartyRequest
+}
+
+/** API-05 response `data`. */
+export interface CreateOrderResponse {
+  orderCode: string
+  createdAt: string
+  status: OrderStatusValue
+  statusName: string
+}
