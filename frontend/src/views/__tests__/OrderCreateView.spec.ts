@@ -167,6 +167,17 @@ describe('OrderCreateView (SCR-03)', () => {
     expect(router.currentRoute.value.path).toBe('/orders/new')
   })
 
+  it('phiên hết hạn (401) khi đang nhập dở: về /login luôn, không hỏi', async () => {
+    const confirm = vi.spyOn(ElMessageBox, 'confirm')
+    const wrapper = await mountView()
+    await wrapper.find('[data-test=supplier-name]').setValue('Cty')
+
+    useAuthStore().logout()
+    await router.push('/login')
+    expect(router.currentRoute.value.path).toBe('/login')
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
   it('NV-07: Hủy khi chưa nhập gì thì về danh sách luôn', async () => {
     const confirm = vi.spyOn(ElMessageBox, 'confirm')
     const wrapper = await mountView()

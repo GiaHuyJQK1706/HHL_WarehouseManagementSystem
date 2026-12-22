@@ -11,9 +11,13 @@ const route = useRoute()
 /** Menu sáng theo nhóm: /orders/new, /orders/DH-… vẫn thuộc "Đơn hàng". */
 const activeMenu = computed(() => (route.path.startsWith('/reports') ? '/reports' : '/orders'))
 
-function logout() {
-  auth.logout()
-  router.replace('/login')
+/**
+ * Chuyển trang trước rồi mới xóa phiên: form tạo đơn đang nhập dở có thể hỏi lại và người dùng chọn
+ * ở lại (NV-07). `replace` trả về lỗi điều hướng khi bị chặn, lúc đó phải giữ nguyên phiên.
+ */
+async function logout() {
+  const blocked = await router.replace('/login')
+  if (!blocked) auth.logout()
 }
 </script>
 

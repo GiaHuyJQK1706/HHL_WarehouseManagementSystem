@@ -8,6 +8,7 @@ import { createOrder } from '@/api/orders'
 import type { PartyRequest } from '@/api/types'
 import PartyFieldset from '@/components/PartyFieldset.vue'
 import { formatError } from '@/constants/errorCodes'
+import { useAuthStore } from '@/stores/auth'
 import { useOrderSearchStore } from '@/stores/orderSearch'
 import { getErrorMessage, isClientError, toFieldErrors } from '@/utils/apiError'
 import {
@@ -23,6 +24,7 @@ type PartyErrors = Partial<Record<PartyFieldName, string>>
 
 const router = useRouter()
 const search = useOrderSearchStore()
+const auth = useAuthStore()
 
 const emptyParty = (): PartyForm => ({
   name: '',
@@ -124,7 +126,8 @@ function cancel() {
 
 // NV-07: có dữ liệu chưa lưu mà rời trang trong app → hỏi xác nhận.
 onBeforeRouteLeave(async () => {
-  if (saved || !dirty.value) return true
+  // Phiên đã hết hạn (401) thì về /login luôn: ở lại trang cũng không lưu được nữa.
+  if (saved || !dirty.value || !auth.isAuthenticated) return true
   try {
     await ElMessageBox.confirm('Dữ liệu đã nhập sẽ mất', 'Hủy tạo đơn?', {
       confirmButtonText: 'Đồng ý',
@@ -195,7 +198,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
 <style scoped>
 .hint {
   color: var(--el-text-color-secondary);
-  margin-top: -8px;
+  margin: -8px 0 12px;
 }
 .req {
   color: var(--el-color-danger);
