@@ -64,8 +64,8 @@ public class AuthService {
 
     @Transactional(readOnly = true)
     public LoginResponse login(LoginRequest req, String clientIp) {
-        String username = req.normalizedUsername();
-        String warehouseCode = req.normalizedWarehouseCode();
+        String username = req.username();
+        String warehouseCode = req.warehouseCode();
 
         User user =
                 users.findByUsername(username)

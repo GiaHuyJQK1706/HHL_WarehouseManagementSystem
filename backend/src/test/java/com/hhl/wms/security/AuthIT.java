@@ -77,6 +77,14 @@ class AuthIT {
                         jsonPath("$.errors[?(@.field=='warehouseCode')].code").value("SYSS-0003"));
     }
 
+    /** C-04: trim rồi mới đếm độ dài, nên mã kho thừa khoảng trắng không bị SYSS-0003. */
+    @Test
+    void lengthIsCheckedAfterTrim() throws Exception {
+        login("  user01  ", "User@123", "    k-md        ")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.warehouse.code").value("K-MD"));
+    }
+
     @Test
     void tokenFromLoginOpensProtectedApi() throws Exception {
         String body =
