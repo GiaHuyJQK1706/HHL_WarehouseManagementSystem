@@ -9,5 +9,7 @@ const meta = computed(() => ORDER_STATUS_META[props.status])
 </script>
 
 <template>
-  <el-tag :type="meta.tagType" effect="light" disable-transitions>{{ meta.label }}</el-tag>
+  <el-tag :type="meta.tagType" effect="light" disable-transitions
+    >{{ status }} · {{ meta.label }}</el-tag
+  >
 </template>
