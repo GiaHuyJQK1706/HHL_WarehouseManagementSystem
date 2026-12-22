@@ -194,6 +194,13 @@ class OrderListIT {
     }
 
     @Test
+    void nulCharacterIsClientError() throws Exception {
+        search(get("/api/orders").param("orderCode", "\0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("SYSS-0005"));
+    }
+
+    @Test
     void au03_noTokenIs401() throws Exception {
         mvc.perform(get("/api/orders")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/warehouses")).andExpect(status().isUnauthorized());
