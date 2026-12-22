@@ -108,3 +108,11 @@ export interface CreateOrderResponse {
   status: OrderStatusValue
   statusName: string
 }
+
+/** API-09 response `data` khi import thành công. */
+export interface ImportResult {
+  totalRows: number
+  createdCount: number
+  firstOrderCode: string
+  lastOrderCode: string
+}

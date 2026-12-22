@@ -3,13 +3,17 @@ package com.hhl.wms.repository;
 import com.hhl.wms.common.validation.PartyInput;
 import java.sql.Types;
 import java.time.OffsetDateTime;
+import java.util.List;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.stereotype.Repository;
 
 /**
- * Ghi bảng {@code orders} bằng SQL của thiết kế (Q-CR-2). JDBC thay vì JPA vì cần đúng 1 câu INSERT
- * … RETURNING id, không nạp entity lên chỉ để lưu.
+ * Ghi bảng {@code orders} bằng SQL của thiết kế (Q-CR-2).
+ *
+ * <p>JDBC thay vì JPA: khóa chính {@code IDENTITY} làm Hibernate tắt batch, import 1.000 dòng sẽ
+ * thành 1.000 câu INSERT riêng.
  */
 @Repository
 public class OrderCommandRepository {
@@ -25,8 +29,16 @@ public class OrderCommandRepository {
             VALUES (:orderCode, 0,
                    :sName, :sAddress, :sPhone, :sEmail, :sLat, :sLon,
                    :rName, :rAddress, :rPhone, :rEmail, :rLat, :rLon, :now, :username)
-            RETURNING id
             """;
+
+    /** Số dòng mỗi lô khi import (thiết kế 2.7.4 bước 5). */
+    private static final int BATCH_SIZE = 100;
+
+    /**
+     * Đơn sắp lưu. {@code supplier}/{@code receiver} phải là bản đã validate và {@link
+     * PartyInput#normalized() chuẩn hóa}.
+     */
+    public record NewOrder(String orderCode, PartyInput supplier, PartyInput receiver) {}
 
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -34,29 +46,44 @@ public class OrderCommandRepository {
         this.jdbc = jdbc;
     }
 
-    /**
-     * Thêm 1 đơn trạng thái 0, trả {@code id}. {@code supplier}/{@code receiver} phải là bản đã
-     * validate và {@link PartyInput#normalized() chuẩn hóa}.
-     */
-    public long insertNew(
-            String orderCode,
-            PartyInput supplier,
-            PartyInput receiver,
-            OffsetDateTime now,
-            String username) {
-        MapSqlParameterSource p =
-                new MapSqlParameterSource()
-                        .addValue("orderCode", orderCode)
-                        // Kiểu TIMESTAMPTZ tường minh để pgjdbc giữ nguyên offset +07:00.
-                        .addValue("now", now, Types.TIMESTAMP_WITH_TIMEZONE)
-                        .addValue("username", username);
-        bindParty(p, "s", supplier);
-        bindParty(p, "r", receiver);
-        Long id = jdbc.queryForObject(INSERT_NEW, p, Long.class);
+    /** Thêm 1 đơn trạng thái 0, trả {@code id}. */
+    public long insertNew(NewOrder order, OffsetDateTime now, String username) {
+        Long id =
+                jdbc.queryForObject(
+                        INSERT_NEW + " RETURNING id", params(order, now, username), Long.class);
         if (id == null) {
             throw new IllegalStateException("INSERT orders RETURNING id returned no row");
         }
         return id;
+    }
+
+    /**
+     * Thêm nhiều đơn theo lô 100 (import). Không trả id: có {@code RETURNING} thì driver không gộp
+     * được lô thành 1 câu INSERT nhiều dòng ({@code reWriteBatchedInserts}), và lịch sử tìm đơn
+     * theo mã (Q-IM-1) nên không cần id.
+     */
+    public void insertAll(List<NewOrder> orders, OffsetDateTime now, String username) {
+        for (int from = 0; from < orders.size(); from += BATCH_SIZE) {
+            List<NewOrder> batch = orders.subList(from, Math.min(from + BATCH_SIZE, orders.size()));
+            jdbc.batchUpdate(
+                    INSERT_NEW,
+                    batch.stream()
+                            .map(o -> params(o, now, username))
+                            .toArray(SqlParameterSource[]::new));
+        }
+    }
+
+    private static MapSqlParameterSource params(
+            NewOrder order, OffsetDateTime now, String username) {
+        MapSqlParameterSource p =
+                new MapSqlParameterSource()
+                        .addValue("orderCode", order.orderCode())
+                        // Kiểu TIMESTAMPTZ tường minh để pgjdbc giữ nguyên offset +07:00.
+                        .addValue("now", now, Types.TIMESTAMP_WITH_TIMEZONE)
+                        .addValue("username", username);
+        bindParty(p, "s", order.supplier());
+        bindParty(p, "r", order.receiver());
+        return p;
     }
 
     /**

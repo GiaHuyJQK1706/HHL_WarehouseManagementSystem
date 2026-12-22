@@ -7,6 +7,7 @@ import { ElMessage } from 'element-plus'
 import { fetchWarehouses } from '@/api/masterData'
 import { searchOrders } from '@/api/orders'
 import type { OrderListItem, Warehouse } from '@/api/types'
+import ImportDialog from '@/components/ImportDialog.vue'
 import OrderStatusTag from '@/components/OrderStatusTag.vue'
 import { formatError } from '@/constants/errorCodes'
 import { ORDER_STATUS_META, type OrderStatusValue } from '@/constants/orderStatus'
@@ -147,7 +148,15 @@ function onToggleAll(checked: boolean) {
 /** ⑩ Bật khi đã chọn 1–10 đơn (NV-03). */
 const canExportLabels = computed(() => selectedCount.value > 0 && selectedCount.value <= MAX_LABELS)
 
-/** ⑧ ⑨ ⑩ thuộc các task sau (5.5 Import, 5.7 Điều phối, 5.9 Xuất nhãn). */
+/** ⑧ Popup import POP-01. */
+const importVisible = ref(false)
+
+/** Đơn vừa import là mới nhất nên về trang 1; bộ lọc giữ nguyên (NV-02). */
+function onImported() {
+  onPageChange(1)
+}
+
+/** ⑨ ⑩ thuộc các task sau (5.7 Điều phối, 5.9 Xuất nhãn). */
 function notYet(feature: string) {
   ElMessage.info(`${feature}: chức năng đang được phát triển`)
 }
@@ -245,7 +254,7 @@ onMounted(async () => {
         <el-button type="success" tag="router-link" to="/orders/new" data-test="create">
           + Tạo đơn
         </el-button>
-        <el-button data-test="import" @click="notYet('Import')">Import</el-button>
+        <el-button data-test="import" @click="importVisible = true">Import</el-button>
         <el-button type="warning" data-test="dispatch" @click="notYet('Điều phối')">
           Điều phối
         </el-button>
@@ -346,6 +355,8 @@ onMounted(async () => {
         @size-change="onSizeChange"
       />
     </el-card>
+
+    <ImportDialog v-model="importVisible" @imported="onImported" />
   </section>
 </template>
 
