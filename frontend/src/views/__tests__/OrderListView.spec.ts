@@ -116,7 +116,7 @@ describe('OrderListView (SCR-02)', () => {
     const wrapper = await mountView()
 
     await wrapper.find('[data-test=order-code]').setValue('  dh-2611 ')
-    await wrapper.find('[data-test=order-code]').trigger('keyup', { key: 'Enter' })
+    await wrapper.find('form').trigger('submit')
     await flushPromises()
     expect(searchOrders).toHaveBeenLastCalledWith(
       expect.objectContaining({ orderCode: 'dh-2611', page: 1, warehouseCodes: ['K-MD'] }),
@@ -128,6 +128,20 @@ describe('OrderListView (SCR-02)', () => {
       expect.objectContaining({ orderCode: '', warehouseCodes: ['K-MD'] }),
     )
     expect((wrapper.find('[data-test=order-code]').element as HTMLInputElement).value).toBe('')
+  })
+
+  it('response cũ về sau response mới thì bị bỏ qua', async () => {
+    let resolveOld!: (res: PageResponse<OrderListItem>) => void
+    vi.mocked(searchOrders)
+      .mockReturnValueOnce(new Promise((resolve) => (resolveOld = resolve)))
+      .mockResolvedValueOnce(pageOf([order(2)], 1, 222))
+    const wrapper = await mountView()
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    resolveOld(pageOf([order(1)], 1, 111))
+    await flushPromises()
+    expect(wrapper.find('[data-test=total]').text()).toBe('Tổng: 222 đơn')
   })
 
   it('FE-06: chưa chọn đơn → nút Xuất nhãn khóa', async () => {
