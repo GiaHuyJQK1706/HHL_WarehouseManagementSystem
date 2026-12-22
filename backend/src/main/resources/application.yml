@@ -8,6 +8,9 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/wms}
     username: ${DB_USER:wms}
     password: ${DB_PASSWORD:wms}
+    hikari:
+      data-source-properties:
+        reWriteBatchedInserts: true   # gộp lô INSERT khi import; đặt ở đây để đúng với mọi DB_URL
   jpa:
     open-in-view: false
     hibernate:
@@ -39,6 +42,10 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
+  tomcat:
+    # Đọc bỏ phần còn lại của file quá lớn rồi mới trả 413. Mặc định 2 MB: vượt thì Tomcat ngắt
+    # kết nối, client không nhận được SYSS-0010.
+    max-swallow-size: 50MB
   error:
     include-stacktrace: never     # 500 không lộ stack trace (NFR-08)
 

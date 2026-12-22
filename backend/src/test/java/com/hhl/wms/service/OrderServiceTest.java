@@ -23,6 +23,7 @@ import com.hhl.wms.dto.order.CreateOrderResponse;
 import com.hhl.wms.dto.order.OrderListItem;
 import com.hhl.wms.dto.order.OrderSearchCriteria;
 import com.hhl.wms.repository.OrderCommandRepository;
+import com.hhl.wms.repository.OrderCommandRepository.NewOrder;
 import com.hhl.wms.repository.OrderQueryRepository;
 import com.hhl.wms.repository.OrderQueryRepository.Filter;
 import java.time.Clock;
@@ -125,7 +126,7 @@ class OrderServiceTest {
         LocalDate vnToday = LocalDate.of(2026, 12, 1);
         OffsetDateTime now = OffsetDateTime.parse("2026-12-01T00:30:00+07:00");
         when(codes.next(vnToday)).thenReturn("DH-261201-00001");
-        when(command.insertNew(any(), any(), any(), any(), any())).thenReturn(42L);
+        when(command.insertNew(any(), any(), any())).thenReturn(42L);
 
         CreateOrderResponse res =
                 service.create(
@@ -138,16 +139,22 @@ class OrderServiceTest {
         // Lưu bản đã trim, email trống → null.
         verify(command)
                 .insertNew(
-                        "DH-261201-00001",
-                        new PartyInput(
-                                "Cty May",
-                                "12 Láng Hạ",
-                                "0912345678",
-                                "lienhe@mayhn.vn",
-                                "21.0133",
-                                "105.8133"),
-                        new PartyInput(
-                                "An", "12 Láng Hạ", "0912345678", null, "21.0133", "105.8133"),
+                        new NewOrder(
+                                "DH-261201-00001",
+                                new PartyInput(
+                                        "Cty May",
+                                        "12 Láng Hạ",
+                                        "0912345678",
+                                        "lienhe@mayhn.vn",
+                                        "21.0133",
+                                        "105.8133"),
+                                new PartyInput(
+                                        "An",
+                                        "12 Láng Hạ",
+                                        "0912345678",
+                                        null,
+                                        "21.0133",
+                                        "105.8133")),
                         now,
                         "user01");
         verify(history).write(HistoryEntry.created(42L, "user01", now));
@@ -163,7 +170,7 @@ class OrderServiceTest {
                 .isInstanceOfSatisfying(
                         BusinessException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.SYSS_0010));
-        verify(command, never()).insertNew(any(), any(), any(), any(), any());
+        verify(command, never()).insertNew(any(), any(), any());
         verify(history, never()).write(any());
     }
 

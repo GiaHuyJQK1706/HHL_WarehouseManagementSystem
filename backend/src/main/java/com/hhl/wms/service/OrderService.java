@@ -14,6 +14,7 @@ import com.hhl.wms.dto.order.OrderListItem;
 import com.hhl.wms.dto.order.OrderSearchCriteria;
 import com.hhl.wms.entity.OrderStatus;
 import com.hhl.wms.repository.OrderCommandRepository;
+import com.hhl.wms.repository.OrderCommandRepository.NewOrder;
 import com.hhl.wms.repository.OrderQueryRepository;
 import com.hhl.wms.repository.OrderQueryRepository.Filter;
 import java.time.Clock;
@@ -70,7 +71,8 @@ public class OrderService {
         PartyInput supplier = req.supplier().normalized();
         PartyInput receiver = req.receiver().normalized();
 
-        long orderId = orderCommand.insertNew(orderCode, supplier, receiver, now, username);
+        long orderId =
+                orderCommand.insertNew(new NewOrder(orderCode, supplier, receiver), now, username);
         historyWriter.write(HistoryEntry.created(orderId, username, now));
 
         OrderStatus status = OrderStatus.NEW;
