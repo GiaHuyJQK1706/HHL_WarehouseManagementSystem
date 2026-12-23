@@ -3,6 +3,7 @@ import type {
   ApiResponse,
   CreateOrderRequest,
   CreateOrderResponse,
+  OrderDetail,
   OrderListItem,
   PageResponse,
 } from './types'
@@ -43,5 +44,11 @@ function compact(params: OrderSearchParams): Record<string, unknown> {
 /** API-05 `POST /api/orders`: trả mã đơn vừa sinh. Lỗi field (400) để màn hình gắn dưới từng ô. */
 export async function createOrder(body: CreateOrderRequest): Promise<CreateOrderResponse> {
   const res = await http.post<ApiResponse<CreateOrderResponse>>('/orders', body)
+  return res.data.data!
+}
+
+/** API-06 `GET /api/orders/{orderCode}`. Mã lấy từ URL người dùng gõ nên phải encode. */
+export async function fetchOrder(orderCode: string): Promise<OrderDetail> {
+  const res = await http.get<ApiResponse<OrderDetail>>(`/orders/${encodeURIComponent(orderCode)}`)
   return res.data.data!
 }
