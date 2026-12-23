@@ -25,6 +25,7 @@ import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
 
 /**
  * Khung Security (thiết kế 2.11.4): stateless JWT HS256 qua OAuth2 Resource Server.
@@ -39,7 +40,8 @@ public class SecurityConfig {
     SecurityFilterChain api(
             HttpSecurity http, JsonAuthEntryPoint entryPoint, CurrentUserConverter converter)
             throws Exception {
-        return http.csrf(c -> c.disable())
+        return http.addFilterAfter(new RequestLogFilter(), SecurityContextHolderFilter.class)
+                .csrf(c -> c.disable())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a ->
                         a.requestMatchers(HttpMethod.POST, "/api/auth/login")

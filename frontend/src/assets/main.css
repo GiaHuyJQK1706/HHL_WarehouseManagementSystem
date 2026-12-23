@@ -1,0 +1,31 @@
+/* Màu, font chung theo mockup (thiết kế 2.5, docs/images/ui). Nạp sau CSS của Element Plus để ghi đè. */
+:root {
+  --wms-navy: #1d3557;
+
+  --el-color-primary: #2b6cb0;
+  --el-color-primary-light-3: #5a92c8;
+  --el-color-primary-light-5: #8ab2d9;
+  --el-color-primary-light-7: #b9d1e9;
+  --el-color-primary-light-8: #d2e1f1;
+  --el-color-primary-light-9: #e8f0fe;
+  --el-color-primary-dark-2: #22568d;
+  --el-font-family: Inter, 'Segoe UI', Arial, sans-serif;
+}
+
+body {
+  margin: 0;
+  font-family: var(--el-font-family);
+  color: #1f2329;
+  background: #f2f3f5;
+}
+
+/* Trình duyệt mặc định không cho nút và ô nhập kế thừa font của trang. */
+button,
+input {
+  font-family: inherit;
+}
+
+h2 {
+  margin: 0 0 12px;
+  font-size: 20px;
+}

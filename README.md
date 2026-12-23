@@ -70,7 +70,7 @@ SPA Vue gọi REST API Spring Boot; Backend là một khối (modular monolith) 
 │  │  └─ repository/ entity/ dto/
 │  ├─ src/main/resources/
 │  │  ├─ application.yml            cấu hình chung + application-{dev,test,prod}.yml
-│  │  ├─ db/migration/              Flyway V1 schema, V2 kho + lý do, V3 tài khoản
+│  │  ├─ db/migration/              Flyway V1 schema, V2 kho + lý do, V3 tài khoản, V4 chú thích
 │  │  └─ templates/                 excel/ (import, nhãn, report), mail/ (hoàn hàng)
 │  ├─ src/test/java/                *Test = unit test, *IT = integration test
 │  └─ Dockerfile
@@ -256,7 +256,7 @@ Flyway nạp khi BE khởi động lần đầu: 20 kho (tổng sức chứa 5.9
 | `user02` | `User@123` | K-TD, K-LD, K-KG, K-HVT, K-YX |
 | `user03` | `User@123` | K-YL |
 
-Không sửa file migration đã chạy; đổi schema thì thêm `V4__mo_ta.sql`. Xóa sạch DB local để nạp lại: `docker compose down -v; docker compose up -d`.
+Không sửa file migration đã chạy; đổi schema thì thêm `V5__mo_ta.sql` (số tiếp theo). Xóa sạch DB local để nạp lại: `docker compose down -v; docker compose up -d`.
 
 ## API
 

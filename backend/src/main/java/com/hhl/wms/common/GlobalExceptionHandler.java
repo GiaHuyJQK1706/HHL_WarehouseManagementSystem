@@ -1,11 +1,13 @@
 package com.hhl.wms.common;
 
 import com.hhl.wms.common.ApiResponse.FieldErrorItem;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.MessageSourceResolvable;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
@@ -34,6 +36,9 @@ public class GlobalExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     static final String UPLOAD_LIMIT = "5 MB";
+
+    /** SQLState PostgreSQL: character_not_in_repertoire. */
+    private static final String INVALID_BYTE_SEQUENCE = "22021";
 
     /** Body {@code @Valid} sai: trả tất cả lỗi, field là đường dẫn JSON (vd. supplier.phone). */
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -115,6 +120,10 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleUnexpected(Exception ex) {
+        if (isInvalidCharacter(ex)) {
+            return ResponseEntity.badRequest()
+                    .body(ApiResponse.error(ErrorCode.SYSS_0005, ErrorCode.SYSS_0005.message()));
+        }
         HttpStatusCode status = HttpStatus.INTERNAL_SERVER_ERROR;
         if (ex instanceof ErrorResponse er) {
             status = er.getStatusCode();
@@ -124,6 +133,14 @@ public class GlobalExceptionHandler {
         }
         return ResponseEntity.status(status)
                 .body(ApiResponse.error(ErrorCode.SYSS_0002, ErrorCode.SYSS_0002.message()));
+    }
+
+    /**
+     * Input có ký tự PostgreSQL không lưu được (U+0000): lỗi của client, không phải lỗi hệ thống.
+     */
+    private static boolean isInvalidCharacter(Exception ex) {
+        return NestedExceptionUtils.getMostSpecificCause(ex) instanceof SQLException sql
+                && INVALID_BYTE_SEQUENCE.equals(sql.getSQLState());
     }
 
     private static ResponseEntity<ApiResponse<Void>> validation(List<FieldErrorItem> errors) {

@@ -87,10 +87,7 @@ public class OrderService {
     public PageResponse<OrderListItem> search(OrderSearchCriteria c) {
         Filter filter =
                 new Filter(
-                        c.orderCodeKeyword(),
-                        c.phoneKeyword(),
-                        c.statuses(),
-                        toWarehouseIds(c.warehouseCodes()));
+                        c.orderCode(), c.phone(), c.statuses(), toWarehouseIds(c.warehouseCodes()));
         int page = c.pageOrDefault();
         int size = c.sizeOrDefault();
 

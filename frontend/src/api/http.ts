@@ -22,8 +22,11 @@ http.interceptors.response.use(
     const isLogin = error.config?.url?.includes('/auth/login')
     if (error.response?.status === 401 && !isLogin) {
       useAuthStore().logout()
-      const redirect = router.currentRoute.value.fullPath
-      router.replace({ path: '/login', query: { redirect } })
+      const { path, fullPath } = router.currentRoute.value
+      // Nhiều request cùng bị 401: request sau thấy đã ở /login thì thôi, không ghi đè ?redirect=.
+      if (path !== '/login') {
+        router.replace({ path: '/login', query: { redirect: fullPath } })
+      }
     }
     return Promise.reject(error)
   },

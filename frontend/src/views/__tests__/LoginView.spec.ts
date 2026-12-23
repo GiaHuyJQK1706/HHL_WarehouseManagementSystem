@@ -41,6 +41,16 @@ describe('LoginView (SCR-01)', () => {
     vi.mocked(login).mockReset()
   })
 
+  it('mở trang là focus ngay ô Tên tài khoản', async () => {
+    await router.push('/login')
+    const wrapper = mount(LoginView, {
+      global: { plugins: [ElementPlus, router] },
+      attachTo: document.body,
+    })
+    expect(document.activeElement).toBe(wrapper.find('[data-test=username]').element)
+    wrapper.unmount()
+  })
+
   it('đăng nhập thành công: mã kho chữ hoa, lưu phiên, mở trang redirect', async () => {
     vi.mocked(login).mockResolvedValue(okResponse)
     const wrapper = await mountAt('/login?redirect=/reports')

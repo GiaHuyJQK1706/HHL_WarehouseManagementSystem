@@ -4,6 +4,7 @@ import ElementPlus from 'element-plus'
 // Chữ có sẵn của Element Plus (phân trang "Tổng", "/trang", bảng rỗng…) bằng tiếng Việt.
 import vi from 'element-plus/es/locale/lang/vi'
 import 'element-plus/dist/index.css'
+import '@/assets/main.css'
 
 import App from './App.vue'
 import router from './router'

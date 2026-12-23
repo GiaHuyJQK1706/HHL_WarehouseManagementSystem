@@ -181,6 +181,25 @@ class OrderListIT {
                 .andExpect(jsonPath("$.errors[0].code").value("SYSS-0005"));
     }
 
+    /** C-04, F-02 bước 1: trim trước khi kiểm; chuỗi toàn khoảng trắng nghĩa là không lọc. */
+    @Test
+    void keywordsAreTrimmedBeforeValidation() throws Exception {
+        search(get("/api/orders").param("phone", " 0911000002 "))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalItems").value(1));
+        search(get("/api/orders").param("orderCode", "   DH-991231-00002   "))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalItems").value(1));
+        search(get("/api/orders").param("phone", "   ")).andExpect(status().isOk());
+    }
+
+    @Test
+    void nulCharacterIsClientError() throws Exception {
+        search(get("/api/orders").param("orderCode", "\0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("SYSS-0005"));
+    }
+
     @Test
     void au03_noTokenIs401() throws Exception {
         mvc.perform(get("/api/orders")).andExpect(status().isUnauthorized());

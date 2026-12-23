@@ -65,8 +65,15 @@ function validate(): boolean {
   return !errors.orderCode && !errors.phone
 }
 
-/** Gọi API-04 với điều kiện đã áp dụng + trang hiện tại trong store. */
+/** Số thứ tự của lần tìm mới nhất. */
+let latestLoad = 0
+
+/**
+ * Gọi API-04 với điều kiện đã áp dụng + trang hiện tại trong store. Đổi trang/điều kiện nhanh thì
+ * response cũ có thể về sau response mới, nên chỉ nhận kết quả của lần gọi mới nhất.
+ */
 async function load() {
+  const current = ++latestLoad
   loading.value = true
   try {
     const res = await searchOrders({
@@ -77,9 +84,11 @@ async function load() {
       page: page.value,
       size: size.value,
     })
+    if (current !== latestLoad) return
     items.value = res.items
     total.value = res.totalItems
   } catch (error) {
+    if (current !== latestLoad) return
     // 400: lỗi field BE trả về (SYSS-0003/0004 cho ①②) gắn dưới field; còn lại → toast (C-09).
     const fieldErrors = toFieldErrors(error)
     if (isClientError(error) && (fieldErrors.orderCode || fieldErrors.phone)) {
@@ -89,11 +98,11 @@ async function load() {
       ElMessage.error(getErrorMessage(error))
     }
   } finally {
-    loading.value = false
+    if (current === latestLoad) loading.value = false
   }
 }
 
-/** ⑤ Tìm kiếm / Enter trong ①②: áp dụng form, về trang 1. */
+/** ⑤ Tìm kiếm / Enter trong ①② (Enter tự submit form): áp dụng form, về trang 1. */
 function onSearch() {
   if (!validate()) return
   search.apply({ ...form, orderCode: form.orderCode.trim(), phone: form.phone.trim() })
@@ -187,7 +196,6 @@ onMounted(async () => {
             clearable
             placeholder="VD: DH-2612"
             data-test="order-code"
-            @keyup.enter="onSearch"
           />
         </el-form-item>
         <el-form-item label="SĐT NCC / BNH" :error="errors.phone" class="f-phone">
@@ -197,7 +205,6 @@ onMounted(async () => {
             clearable
             inputmode="numeric"
             data-test="phone"
-            @keyup.enter="onSearch"
           />
         </el-form-item>
         <el-form-item label="Trạng thái" class="f-status">

@@ -27,9 +27,14 @@ const router = createRouter({
           props: true,
         },
         { path: 'reports', name: 'reports', component: () => import('@/views/ReportView.vue') },
+        // Trang 404 (thiết kế 2.4.1), nằm trong layout để vẫn có menu.
+        {
+          path: ':pathMatch(.*)*',
+          name: 'not-found',
+          component: () => import('@/views/NotFoundView.vue'),
+        },
       ],
     },
-    { path: '/:pathMatch(.*)*', redirect: '/orders' },
   ],
 })
 

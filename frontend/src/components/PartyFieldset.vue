@@ -45,11 +45,12 @@ const emit = defineEmits<{ blur: [field: PartyFieldName] }>()
           @blur="emit('blur', 'phone')"
         />
       </el-form-item>
+      <!-- Không dùng type="email": trình duyệt tự kiểm và chặn submit bằng thông báo riêng của nó. -->
       <el-form-item label="Email" :error="errors.email">
         <el-input
           v-model="party.email"
           :maxlength="LIMITS.email"
-          type="email"
+          inputmode="email"
           :data-test="`${prefix}-email`"
           @blur="emit('blur', 'email')"
         />

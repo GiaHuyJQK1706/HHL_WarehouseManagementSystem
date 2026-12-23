@@ -31,6 +31,15 @@ public record OrderSearchCriteria(
     public static final int DEFAULT_SIZE = 10;
     public static final Set<Integer> ALLOWED_SIZES = Set.of(10, 20, 50);
 
+    /**
+     * Trim từ khóa trước khi các constraint chạy (C-04): {@code " 0912 "} là hợp lệ, chuỗi toàn
+     * khoảng trắng coi như không lọc (F-02 bước 1).
+     */
+    public OrderSearchCriteria {
+        orderCode = blankToNull(orderCode);
+        phone = blankToNull(phone);
+    }
+
     /** Chỉ cho 10 / 20 / 50 bản ghi/trang (A-05). Lỗi gắn vào field {@code size}. */
     @AssertTrue(message = "SYSS-0005")
     public boolean isSize() {
@@ -43,15 +52,6 @@ public record OrderSearchCriteria(
 
     public int sizeOrDefault() {
         return size == null ? DEFAULT_SIZE : size;
-    }
-
-    /** Từ khóa đã trim; chuỗi rỗng coi như không lọc (F-02 bước 1). */
-    public String orderCodeKeyword() {
-        return blankToNull(orderCode);
-    }
-
-    public String phoneKeyword() {
-        return blankToNull(phone);
     }
 
     private static String blankToNull(String s) {
