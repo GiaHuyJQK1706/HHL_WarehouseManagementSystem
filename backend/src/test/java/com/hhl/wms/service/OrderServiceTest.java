@@ -33,6 +33,8 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 
@@ -51,6 +53,31 @@ class OrderServiceTest {
 
     private final OrderService service =
             new OrderService(repo, command, cache, codes, history, clock);
+
+    /** F-06 bước 1: mã sai định dạng → 404 SYSS-1100 mà không chạm DB. */
+    @ParameterizedTest
+    @ValueSource(strings = {"DH-1", "dh-261129-00041", "DH-261129-00041\n", "XX-261129-00041", " "})
+    void detailWithMalformedCodeIsNotFoundWithoutQuery(String code) {
+        assertNotFound(code);
+        verify(repo, never()).findDetail(any());
+    }
+
+    /** OR-02. */
+    @Test
+    void detailOfUnknownOrderIsNotFound() {
+        when(repo.findDetail("DH-261129-00041")).thenReturn(Optional.empty());
+        assertNotFound("DH-261129-00041");
+    }
+
+    private void assertNotFound(String code) {
+        assertThatThrownBy(() -> service.getDetail(code))
+                .isInstanceOfSatisfying(
+                        BusinessException.class,
+                        e -> {
+                            assertThat(e.getErrorCode()).isEqualTo(ErrorCode.SYSS_1100);
+                            assertThat(e.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+                        });
+    }
 
     @Test
     void defaultsToFirstPageOfTen() {
