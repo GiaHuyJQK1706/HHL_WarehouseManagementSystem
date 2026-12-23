@@ -65,6 +65,37 @@ export interface OrderListItem {
   returnedAt: string | null
 }
 
+/** 1 bên trên màn chi tiết đơn, thêm tọa độ so với danh sách. */
+export interface PartyDetail extends PartyView {
+  latitude: number
+  longitude: number
+}
+
+/** 1 lần đổi trạng thái của đơn. */
+export interface OrderHistory {
+  performedAt: string
+  status: OrderStatusValue
+  statusName: string
+  /** `null` ở dòng tạo đơn (Q-14). */
+  warehouseCode: string | null
+  /** Chỉ có ở dòng Giao thất bại. */
+  failReason: FailReason | null
+  /** Username, hoặc `system` khi do batch thực hiện. */
+  performedBy: string
+}
+
+/** API-06 response `data`. */
+export interface OrderDetail extends Omit<OrderListItem, 'warehouse' | 'supplier' | 'receiver'> {
+  /** `true` khi trạng thái là 1 hoặc 3 (NV-04). */
+  canConfirmDelivery: boolean
+  /** `null` khi đơn chưa điều phối. */
+  warehouse: { code: string; name: string; address: string } | null
+  supplier: PartyDetail
+  receiver: PartyDetail
+  /** Mới nhất trước, luôn có ít nhất 1 dòng. */
+  histories: OrderHistory[]
+}
+
 /** API-01 request. */
 export interface LoginRequest {
   username: string

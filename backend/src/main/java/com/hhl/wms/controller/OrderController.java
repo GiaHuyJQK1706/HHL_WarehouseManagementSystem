@@ -4,6 +4,7 @@ import com.hhl.wms.common.ApiResponse;
 import com.hhl.wms.common.PageResponse;
 import com.hhl.wms.dto.order.CreateOrderRequest;
 import com.hhl.wms.dto.order.CreateOrderResponse;
+import com.hhl.wms.dto.order.OrderDetail;
 import com.hhl.wms.dto.order.OrderListItem;
 import com.hhl.wms.dto.order.OrderSearchCriteria;
 import com.hhl.wms.security.CurrentUser;
@@ -13,13 +14,14 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** API đơn hàng: API-04 danh sách đơn (5.3), API-05 tạo đơn (5.4). */
+/** API đơn hàng: API-04 danh sách (5.3), API-05 tạo đơn (5.4), API-06 chi tiết (5.6). */
 @RestController
 @RequestMapping("/api/orders")
 public class OrderController {
@@ -50,5 +52,11 @@ public class OrderController {
             @Valid @RequestBody CreateOrderRequest request,
             @AuthenticationPrincipal CurrentUser user) {
         return ApiResponse.ok(orderService.create(request, user.username()));
+    }
+
+    /** API-06: thông tin đơn + lịch sử. Không có đơn → 404 SYSS-1100. */
+    @GetMapping("/{orderCode}")
+    public ApiResponse<OrderDetail> detail(@PathVariable String orderCode) {
+        return ApiResponse.ok(orderService.getDetail(orderCode));
     }
 }

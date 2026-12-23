@@ -74,4 +74,23 @@ async function logout() {
   background: transparent;
   border-color: #6b84a8;
 }
+
+/* Điện thoại (mở chi tiết đơn từ mã QR): header xuống dòng thay vì tràn ngang. */
+@media (width <= 768px) {
+  .header {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    height: auto;
+    padding-block: 8px;
+  }
+  .menu {
+    --el-menu-horizontal-height: 40px;
+
+    flex-basis: 100%;
+    order: 1;
+  }
+  .logout {
+    margin-left: auto;
+  }
+}
 </style>

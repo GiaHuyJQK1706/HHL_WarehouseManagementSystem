@@ -10,6 +10,7 @@ import com.hhl.wms.common.PageResponse;
 import com.hhl.wms.common.validation.PartyInput;
 import com.hhl.wms.dto.order.CreateOrderRequest;
 import com.hhl.wms.dto.order.CreateOrderResponse;
+import com.hhl.wms.dto.order.OrderDetail;
 import com.hhl.wms.dto.order.OrderListItem;
 import com.hhl.wms.dto.order.OrderSearchCriteria;
 import com.hhl.wms.entity.OrderStatus;
@@ -22,13 +23,18 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Nghiệp vụ đơn hàng: F-02 danh sách đơn (5.3), F-03 tạo đơn (5.4). */
+/** Nghiệp vụ đơn hàng: F-02 danh sách đơn (5.3), F-03 tạo đơn (5.4), F-06 chi tiết đơn (5.6). */
 @Service
 public class OrderService {
+
+    /** Định dạng mã đơn {@code DH-yyMMdd-XXXXX} (AD-04). */
+    private static final Pattern ORDER_CODE = Pattern.compile("^DH-\\d{6}-\\d{5}$");
 
     private final OrderQueryRepository orderQuery;
     private final OrderCommandRepository orderCommand;
@@ -97,6 +103,21 @@ public class OrderService {
                         ? List.of()
                         : orderQuery.findPage(filter, page, size);
         return PageResponse.of(items, page, size, total);
+    }
+
+    /**
+     * F-06. Mã sai định dạng (gõ tay trên URL) hoặc không có trong DB → 404 SYSS-1100; sai định
+     * dạng thì không truy vấn DB.
+     *
+     * <p>{@code REPEATABLE_READ}: đơn và lịch sử đọc bằng 2 câu SQL. Ở mức mặc định, batch hoặc
+     * người khác đổi trạng thái giữa 2 câu sẽ làm trạng thái đơn lệch với dòng lịch sử mới nhất.
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public OrderDetail getDetail(String orderCode) {
+        if (!ORDER_CODE.matcher(orderCode).matches()) {
+            throw BusinessException.orderNotFound();
+        }
+        return orderQuery.findDetail(orderCode).orElseThrow(BusinessException::orderNotFound);
     }
 
     /**

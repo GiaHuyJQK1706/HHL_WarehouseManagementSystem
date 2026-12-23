@@ -324,7 +324,7 @@ Không sửa file migration đã chạy; đổi schema thì thêm `V5__mo_ta.sql
 |---|---|---|
 | 1 – 3 | Phân tích yêu cầu, thiết kế, kế hoạch + Test Plan | Xong |
 | 4 | Chuẩn bị môi trường (repo, skeleton, DB, mail, lint, CI) | Xong |
-| 5 | Coding | Đang làm (5.1 Common, 5.2 Đăng nhập, 5.3 Danh sách đơn, 5.4 Tạo đơn, 5.5 Import đơn xong) |
+| 5 | Coding | Đang làm (5.1 Common, 5.2 Đăng nhập, 5.3 Danh sách đơn, 5.4 Tạo đơn, 5.5 Import đơn, 5.6 Chi tiết đơn xong) |
 | 6 – 7 | Unit Test, Integration Test | Chưa bắt đầu |
 | 8 | Deploy và bàn giao | Chưa bắt đầu |
 
