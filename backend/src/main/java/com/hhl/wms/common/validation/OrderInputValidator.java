@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -28,15 +29,24 @@ public final class OrderInputValidator {
 
     private static final Pattern DIGITS = Pattern.compile("^[0-9]+$");
 
-    /** Dạng x@y.z: phần tên, @, tên miền có ít nhất 1 dấu chấm, không có khoảng trắng. */
+    /**
+     * Dạng x@y.z: phần tên, @, tên miền có ít nhất 1 dấu chấm, không có khoảng trắng.
+     *
+     * <p>Phần lặp phải là {@code (?:…)++}: với {@code (…)+} Java so khớp đệ quy, chuỗi vài nghìn ký
+     * tự (1 ô Excel chứa được 32.767) gây StackOverflowError và API trả 500 thay vì báo lỗi field.
+     */
     private static final Pattern EMAIL =
-            Pattern.compile("^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$");
+            Pattern.compile("^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)++$");
 
     /**
      * Số thập phân dùng dấu chấm, có thể có dấu; không nhận dạng khoa học (1e5), dấu phẩy hay
-     * khoảng trắng.
+     * khoảng trắng. Tách nhóm: phần nguyên và phần lẻ.
      */
-    private static final Pattern DECIMAL = Pattern.compile("^[+-]?[0-9]+(\\.[0-9]+)?$");
+    private static final Pattern DECIMAL =
+            Pattern.compile("^[+-]?(?<integer>[0-9]+)(?:\\.(?<fraction>[0-9]+))?$");
+
+    /** Giới hạn lớn nhất là 180 nên phần nguyên hợp lệ có tối đa 3 chữ số. */
+    private static final int COORDINATE_MAX_INTEGER_DIGITS = 3;
 
     private static final BigDecimal LAT_LIMIT = BigDecimal.valueOf(90);
     private static final BigDecimal LON_LIMIT = BigDecimal.valueOf(180);
@@ -111,13 +121,21 @@ public final class OrderInputValidator {
         if (v == null || v.isEmpty()) {
             return ErrorCode.SYSS_0011;
         }
-        if (!DECIMAL.matcher(v).matches()) {
+        Matcher m = DECIMAL.matcher(v);
+        if (!m.matches()) {
             return ErrorCode.SYSS_0005;
+        }
+        String fraction = m.group("fraction");
+        if (fraction != null && fraction.length() > COORDINATE_MAX_SCALE) {
+            return ErrorCode.SYSS_0005;
+        }
+        // Chắc chắn vượt biên thì trả lỗi luôn: new BigDecimal() với chuỗi 1 triệu chữ số chạy hơn
+        // 10 giây, 1 request cũng đủ chiếm hết 1 nhân CPU.
+        String integer = m.group("integer").replaceFirst("^0+", "");
+        if (integer.length() > COORDINATE_MAX_INTEGER_DIGITS) {
+            return v.startsWith("-") ? ErrorCode.SYSS_0006 : ErrorCode.SYSS_0007;
         }
         BigDecimal number = new BigDecimal(v);
-        if (number.scale() > COORDINATE_MAX_SCALE) {
-            return ErrorCode.SYSS_0005;
-        }
         if (number.compareTo(limit.negate()) < 0) {
             return ErrorCode.SYSS_0006;
         }
