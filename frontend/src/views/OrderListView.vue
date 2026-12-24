@@ -86,6 +86,13 @@ async function load() {
       size: size.value,
     })
     if (current !== latestLoad) return
+    // Số đơn khớp điều kiện đã giảm (vd. vừa điều phối, hoặc quay lại từ màn khác) nên trang đang
+    // đứng không còn đơn nào: về trang cuối còn đơn, thay vì hiện bảng trống khi tổng vẫn > 0.
+    if (!res.items.length && res.totalPages > 0) {
+      page.value = res.totalPages
+      await load()
+      return
+    }
     items.value = res.items
     total.value = res.totalItems
   } catch (error) {
