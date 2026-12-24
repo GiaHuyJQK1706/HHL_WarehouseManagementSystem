@@ -1,6 +1,7 @@
 package com.hhl.wms.common.validation;
 
 import com.hhl.wms.common.ErrorCode;
+import com.hhl.wms.common.Texts;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -67,7 +68,7 @@ public final class OrderInputValidator {
     }
 
     static ErrorCode checkText(String value, int max) {
-        String v = PartyInput.trim(value);
+        String v = Texts.trim(value);
         if (v == null || v.isEmpty()) {
             return ErrorCode.SYSS_0011;
         }
@@ -76,7 +77,7 @@ public final class OrderInputValidator {
 
     /** SĐT giữ dạng chuỗi để không mất số 0 đầu. */
     static ErrorCode checkPhone(String value) {
-        String v = PartyInput.trim(value);
+        String v = Texts.trim(value);
         if (v == null || v.isEmpty()) {
             return ErrorCode.SYSS_0011;
         }
@@ -88,7 +89,7 @@ public final class OrderInputValidator {
 
     /** Email không bắt buộc: trống là hợp lệ. */
     static ErrorCode checkEmail(String value) {
-        String v = PartyInput.trim(value);
+        String v = Texts.trim(value);
         if (v == null || v.isEmpty()) {
             return null;
         }
@@ -106,7 +107,7 @@ public final class OrderInputValidator {
      * "không đúng định dạng" (SYSS-0005).
      */
     static ErrorCode checkCoordinate(String value, BigDecimal limit) {
-        String v = PartyInput.trim(value);
+        String v = Texts.trim(value);
         if (v == null || v.isEmpty()) {
             return ErrorCode.SYSS_0011;
         }

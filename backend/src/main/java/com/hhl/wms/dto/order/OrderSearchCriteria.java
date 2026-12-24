@@ -1,5 +1,6 @@
 package com.hhl.wms.dto.order;
 
+import com.hhl.wms.common.Texts;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -55,6 +56,7 @@ public record OrderSearchCriteria(
     }
 
     private static String blankToNull(String s) {
-        return s == null || s.isBlank() ? null : s.strip();
+        String trimmed = Texts.trim(s);
+        return trimmed == null || trimmed.isEmpty() ? null : trimmed;
     }
 }
