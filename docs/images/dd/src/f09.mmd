@@ -31,7 +31,7 @@ sequenceDiagram
         end
         loop mỗi kho có m[kho] > 0, id tăng dần
             S->>W: release(whId, m)
-            W->>DB: Q-RT-4 khóa kho, available = LEAST(capacity, available + m)
+            W->>DB: Q-RT-4 FOR NO KEY UPDATE kho, available = LEAST(capacity, available + m)
         end
         Note over S,DB: COMMIT T1 (nhả advisory lock)
         S->>M: send(mailQueue)

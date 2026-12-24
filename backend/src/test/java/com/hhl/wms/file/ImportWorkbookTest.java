@@ -91,7 +91,7 @@ class ImportWorkbookTest {
                         ImportFiles.valid(1),
                         sheet -> {
                             sheet.getRow(2).getCell(0).setCellValue("2");
-                            sheet.getRow(3).getCell(1).setCellValue("   ");
+                            sheet.getRow(3).getCell(1).setCellValue(" \u00A0 ");
                             ImportFiles.fill(sheet, 4, ImportFiles.VALID_ROW);
                         });
         assertThat(read(file)).extracting(ImportRow::index).containsExactly(1, 4);

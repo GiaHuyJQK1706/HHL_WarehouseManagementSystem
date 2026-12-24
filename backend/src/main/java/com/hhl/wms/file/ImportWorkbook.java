@@ -1,5 +1,6 @@
 package com.hhl.wms.file;
 
+import com.hhl.wms.common.Texts;
 import com.hhl.wms.common.validation.OrderFieldError;
 import com.hhl.wms.common.validation.PartyField;
 import com.hhl.wms.common.validation.PartyInput;
@@ -223,7 +224,7 @@ public final class ImportWorkbook implements AutoCloseable {
                         ? cell.getCachedFormulaResultType() // kết quả Excel đã tính sẵn
                         : cell.getCellType();
         return switch (type) {
-            case STRING -> cell.getStringCellValue().strip();
+            case STRING -> Texts.trim(cell.getStringCellValue());
             case NUMERIC ->
                     BigDecimal.valueOf(cell.getNumericCellValue())
                             .stripTrailingZeros()

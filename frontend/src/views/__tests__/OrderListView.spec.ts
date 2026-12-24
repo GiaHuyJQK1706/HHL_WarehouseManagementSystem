@@ -8,6 +8,7 @@ import { fetchWarehouses } from '@/api/masterData'
 import { searchOrders } from '@/api/orders'
 import type { OrderListItem, PageResponse } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
+import { useOrderSearchStore } from '@/stores/orderSearch'
 import OrderListView from '../OrderListView.vue'
 
 vi.mock('@/api/orders', () => ({ searchOrders: vi.fn<typeof searchOrders>() }))
@@ -196,5 +197,20 @@ describe('OrderListView (SCR-02)', () => {
     vi.mocked(searchOrders).mockRejectedValue(new Error('boom'))
     await mountView()
     expect(error).toHaveBeenCalledWith('SYSS-0002: Thất bại')
+  })
+
+  it('quay lại màn khi trang đã lưu không còn đơn: tự về trang cuối còn đơn', async () => {
+    // Lúc rời màn đang ở trang 2 (11 đơn); trong lúc đó 1 đơn đổi trạng thái nên chỉ còn 10.
+    vi.mocked(searchOrders).mockImplementation(async (p) =>
+      p.page === 1 ? pageOf([order(1)], 1, 10) : pageOf([], p.page, 10),
+    )
+    const store = useOrderSearchStore()
+    store.ensureDefaults('jwt', 'K-MD')
+    store.page = 2
+
+    const wrapper = await mountView()
+
+    expect(store.page).toBe(1)
+    expect(wrapper.text()).toContain(order(1).orderCode)
   })
 })

@@ -1,5 +1,7 @@
 package com.hhl.wms.common.validation;
 
+import com.hhl.wms.common.Texts;
+
 /**
  * Dữ liệu thô của 1 bên (NCC hoặc BNH) dạng chuỗi.
  *
@@ -20,17 +22,13 @@ public record PartyInput(
      * giá trên giá trị đã trim, nên service phải lưu bản này để độ dài khớp với lúc kiểm tra.
      */
     public PartyInput normalized() {
-        String mail = trim(email);
+        String mail = Texts.trim(email);
         return new PartyInput(
-                trim(name),
-                trim(address),
-                trim(phone),
+                Texts.trim(name),
+                Texts.trim(address),
+                Texts.trim(phone),
                 mail == null || mail.isEmpty() ? null : mail,
-                trim(latitude),
-                trim(longitude));
-    }
-
-    static String trim(String s) {
-        return s == null ? null : s.strip();
+                Texts.trim(latitude),
+                Texts.trim(longitude));
     }
 }

@@ -1,13 +1,14 @@
 classDiagram
     direction LR
     class DispatchJob {
+      <<@ConditionalOnProperty enabled>>
       +run() «@Scheduled cron»
     }
     class DispatchController {
       +run(principal) ResponseEntity
     }
     class DispatchService {
-      +run(TriggerType, String performer) DispatchResult
+      +run(TriggerType, String performer) Optional~DispatchResult~
     }
     class WarehouseSelector {
       +select(orders, warehouses)$ Result

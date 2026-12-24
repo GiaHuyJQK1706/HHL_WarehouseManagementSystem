@@ -1,5 +1,6 @@
 package com.hhl.wms.dto.auth;
 
+import com.hhl.wms.common.Texts;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Size;
@@ -20,8 +21,8 @@ public record LoginRequest(
 
     /** Trim; mã kho thêm chuyển chữ hoa: {@code " k-md "} → {@code "K-MD"} (SCR-01 item 3). */
     public LoginRequest {
-        username = username == null ? null : username.strip();
+        username = Texts.trim(username);
         warehouseCode =
-                warehouseCode == null ? null : warehouseCode.strip().toUpperCase(Locale.ROOT);
+                warehouseCode == null ? null : Texts.trim(warehouseCode).toUpperCase(Locale.ROOT);
     }
 }

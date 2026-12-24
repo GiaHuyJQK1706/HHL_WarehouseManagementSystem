@@ -4,9 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.hhl.wms.common.ErrorCode;
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -206,6 +209,46 @@ class OrderInputValidatorTest {
                         OrderInputValidator.validateParty(
                                 withName(VALID, "Ư".repeat(25) + "😀".repeat(25))))
                 .isEmpty();
+    }
+
+    /** Copy từ web sang Excel hay dính U+00A0; FE trim được nên BE cũng phải trim được. */
+    @Test
+    void trimsNonBreakingSpaceLikeTheFrontend() {
+        PartyInput pasted =
+                new PartyInput(
+                        "\u00A0An\u00A0",
+                        "45 Cầu Giấy",
+                        "0912345678\u00A0",
+                        "an@mail.vn\u00A0",
+                        "\uFEFF21.0133",
+                        "105.8133");
+        assertThat(OrderInputValidator.validateParty(pasted)).isEmpty();
+        assertThat(pasted.normalized().name()).isEqualTo("An");
+        assertThat(pasted.normalized().phone()).isEqualTo("0912345678");
+
+        assertThat(OrderInputValidator.validateParty(withName(VALID, "\u00A0 \u00A0")))
+                .containsExactly(Map.entry(PartyField.NAME, ErrorCode.SYSS_0011));
+    }
+
+    /** Chuỗi rất dài phải ra lỗi field: không tràn stack (email), không chiếm CPU (tọa độ). */
+    @Test
+    @Timeout(5)
+    void veryLongInputIsAFieldErrorNotACrash() {
+        assertThat(OrderInputValidator.checkEmail("a@a" + ".a".repeat(500_000)))
+                .isEqualTo(ErrorCode.SYSS_0003);
+        assertThat(OrderInputValidator.checkEmail("a@a" + ".a".repeat(500_000) + "."))
+                .isEqualTo(ErrorCode.SYSS_0005);
+
+        BigDecimal limit = BigDecimal.valueOf(90);
+        String digits = "9".repeat(1_000_000);
+        assertThat(OrderInputValidator.checkCoordinate(digits, limit))
+                .isEqualTo(ErrorCode.SYSS_0007);
+        assertThat(OrderInputValidator.checkCoordinate("-" + digits, limit))
+                .isEqualTo(ErrorCode.SYSS_0006);
+        assertThat(OrderInputValidator.checkCoordinate("0".repeat(1_000_000) + "x", limit))
+                .isEqualTo(ErrorCode.SYSS_0005);
+        assertThat(OrderInputValidator.checkCoordinate("0".repeat(1_000_000) + "21.5", limit))
+                .isNull();
     }
 
     private static UnaryOperator<PartyInput> field(UnaryOperator<PartyInput> f) {

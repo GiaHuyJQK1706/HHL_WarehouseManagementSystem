@@ -21,7 +21,7 @@ Hệ thống theo mô hình **3 tầng**: Vue 3 SPA **chạy trong trình duyệ
 | 5 | Security Filter → Controller | Gọi trong JVM | `CurrentUser(uid, username, wh)` lấy từ JWT | Token hợp lệ hoặc API `permitAll`. Sai/thiếu token → trả 401 SYSS-0002 ngay, không vào Controller |
 | 6 | Controller → Service | Gọi Java | DTO đã validate + `username` (ghi `created_by`, `performed_by`) | Sau Bean Validation. DTO sai → 400 + `errors[]`, không vào Service |
 | 7 | Service → Repository | Gọi Java trong transaction `@Transactional` | Entity, tham số truy vấn | Mỗi nghiệp vụ; lỗi nghiệp vụ → `BusinessException` → rollback → `GlobalExceptionHandler` trả mã SYSS |
-| 8 | Repository → PostgreSQL | JDBC qua HikariCP | SQL (JPA, `JdbcTemplate`, native SQL), `FOR UPDATE`, advisory lock | Mọi đọc/ghi dữ liệu |
+| 8 | Repository → PostgreSQL | JDBC qua HikariCP | SQL (JPA, `JdbcTemplate`, native SQL), `FOR UPDATE` (đơn), `FOR NO KEY UPDATE` (kho), advisory lock | Mọi đọc/ghi dữ liệu |
 | 9 | Service → Excel | Gọi Java | Đọc file upload (import); ghi workbook từ template classpath, trả stream (file lỗi, nhãn, report) | F-04, F-07, F-10 |
 | 10 | ReturnService → Mail → SMTP | SMTP qua `JavaMailSender` | 2 mail text/plain UTF-8: BNH trước, NCC sau [GĐ] | BATCH-02, **sau khi** transaction cập nhật đơn đã commit (AD-07) |
 | 11 | Scheduler → Service | Gọi Java theo cron, không qua HTTP, không cần token | `runAt`, người thực hiện = `system` | BATCH-01 mỗi 20 phút, BATCH-02 mỗi giờ 10:00 → 22:00. Nút thủ công API-10 gọi cùng `DispatchService` qua HTTP |
@@ -76,7 +76,7 @@ Sơ đồ mở WMS thành các container (Web App, Nginx, Backend API, Database)
 | AD-01 | Xác thực | JWT stateless, hết hạn 8 giờ; FE lưu trong Pinia + `sessionStorage` | Đơn giản, không cần session store; khớp 1 ca làm việc |
 | AD-02 | Chuẩn response | `{ "code": "SYSS-xxxx", "message": "...", "data": ..., "errors": [{field, code}] }` | Bảng mã SYSS của SRS dùng thống nhất cho FE |
 | AD-03 | Chống chạy trùng batch (BR-08) | `pg_try_advisory_xact_lock(key)` trong transaction của lượt chạy; batch tự động và nút thủ công dùng chung key | Không cần thêm bảng ShedLock; tự nhả lock khi commit/rollback |
-| AD-04 | Cập nhật sức chứa (BR-05, BR-06, BR-08) | Luôn cập nhật **theo chênh lệch**, không ghi đè giá trị tuyệt đối: trừ `available = available − n` (điều kiện `available ≥ n`), cộng `available = LEAST(capacity, available + 1)`. Khóa dòng `warehouse` (`SELECT … FOR UPDATE`) trong cùng transaction với việc đổi trạng thái đơn; CHECK `0 ≤ available ≤ capacity` ở DB | Lượt +1 từ xác nhận giao / hoàn hàng chạy cùng lúc với điều phối không bị mất |
+| AD-04 | Cập nhật sức chứa (BR-05, BR-06, BR-08) | Luôn cập nhật **theo chênh lệch**, không ghi đè giá trị tuyệt đối: trừ `available = available − n` (điều kiện `available ≥ n`), cộng `available = LEAST(capacity, available + 1)`. Khóa dòng `warehouse` bằng `SELECT … FOR NO KEY UPDATE` (không dùng `FOR UPDATE`, xem 2.8.5) trong cùng transaction với việc đổi trạng thái đơn; CHECK `0 ≤ available ≤ capacity` ở DB | Lượt +1 từ xác nhận giao / hoàn hàng chạy cùng lúc với điều phối không bị mất |
 | AD-05 | Sinh mã đơn | Bảng `order_sequence` + `INSERT ... ON CONFLICT DO UPDATE ... RETURNING` | Nguyên tử, không trùng khi tạo đồng thời; reset theo ngày |
 | AD-06 | Import all-or-nothing | Validate toàn bộ file trước, rồi lưu trong 1 transaction; có lỗi thì không ghi DB và trả file lỗi | NFR-02 |
 | AD-07 | Mail (NFR-07) | BATCH-02 xử lý từng đơn theo ngày giao tăng dần: chuyển trạng thái 4 + ghi lịch sử, sau đó mới gửi mail, **BNH trước rồi NCC** [GĐ: SRS không quy định thứ tự giữa 2 mail]. T1 (đơn + lịch sử + sức chứa) chạy bằng `TransactionTemplate`; sau khi T1 commit mới gửi mail **tuần tự trên cùng thread** (2.9.3). Thiếu email → tăng `batch_log.skipped_count`; gửi lỗi → tăng `batch_log.error_count`; cả hai chỉ ghi log WARN | Q-08: lỗi mail không rollback đơn |
@@ -730,7 +730,7 @@ Mọi API trừ API-01 và API-14 cần token; thiếu hoặc hết hạn token 
 | SYSS-0005 | Thông tin không đúng định dạng | SYSS-0013 * | Thời gian bắt đầu lớn hơn thời gian kết thúc |
 | SYSS-0006 | Số nhỏ hơn giá trị tối thiểu | SYSS-1100 | Đơn hàng không tồn tại trong hệ thống |
 | SYSS-0007 | Số vượt quá giá trị tối đa | SYSS-1101 | Đơn hàng không ở trạng thái xác nhận |
-| SYSS-0008 | Thiếu thông tin thời gian bắt đầu | SYSS-2000 / 2001 | Tên tài khoản không tồn tại / Thông tin đăng nhập chưa chính xác |
+| SYSS-0008 | Thiếu thông tin thời gian bắt đầu | SYSS-2000 / 2001 | Tên tài khoản không tồn tại trong hệ thống / Thông tin đăng nhập chưa chính xác |
 | SYSS-0014 * | Đơn hàng không ở trạng thái cho phép xuất nhãn | | |
 
 `*` mã bổ sung. Java: `enum ErrorCode { SYSS_0001("SYSS-0001","Thành công"), … }`, message SYSS-0010 nhận tham số (`"15 ngày"`, `"10 kho"`, `"10 đơn hàng"`, `"5 MB"`, `"1000 dòng"`).
@@ -1018,7 +1018,7 @@ FE hiện toast SYSS-0001 rồi gọi lại API-06 để lấy lịch sử mới
 | Đơn không tồn tại | 404 | SYSS-1100 |
 | Trạng thái khác 1 hoặc 3 | 409 | SYSS-1101 |
 
-Xử lý (1 transaction): `SELECT … FOR UPDATE` đơn → kiểm tra trạng thái → cập nhật `delivered_at` = giờ server, `status` = 2 hoặc 3, `fail_count + 1` nếu thất bại → insert `order_history` (kèm lý do nếu thất bại) → nếu **thành công**: khóa dòng kho (`FOR UPDATE`) và `available = LEAST(capacity, available + 1)` (BR-06, AD-04).
+Xử lý (1 transaction): `SELECT … FOR UPDATE` đơn → kiểm tra trạng thái → cập nhật `delivered_at` = giờ server, `status` = 2 hoặc 3, `fail_count + 1` nếu thất bại → insert `order_history` (kèm lý do nếu thất bại) → nếu **thành công**: khóa dòng kho (`FOR NO KEY UPDATE`) và `available = LEAST(capacity, available + 1)` (BR-06, AD-04).
 
 #### API-08 · GET `/api/orders/import/template` — File mẫu
 
@@ -1212,12 +1212,14 @@ Validate bằng Bean Validation với message key là mã lỗi, ví dụ `@NotB
 | F-01, F-02, F-06, F-07, F-10 | `@Transactional(readOnly = true)` | Không |
 | F-03 Tạo đơn | 1 transaction | Dòng `order_sequence` của ngày (do UPSERT) đến khi commit |
 | F-04 Import | Validate ngoài transaction; lưu trong 1 transaction | Như F-03 |
-| F-05 Điều phối | 1 transaction / lượt (T1) + log `REQUIRES_NEW` | Advisory `WMS_DISPATCH` → các đơn (`FOR UPDATE SKIP LOCKED`) → các kho (`FOR UPDATE`, theo id) |
-| F-08 Xác nhận giao | 1 transaction | Đơn (`FOR UPDATE`) → kho (`FOR UPDATE`) |
-| F-09 Hoàn hàng | 1 transaction / lượt (T1), gửi mail sau commit | Advisory `WMS_RETURN` → các đơn (`FOR UPDATE SKIP LOCKED`) → các kho (`FOR UPDATE`, theo id) |
+| F-05 Điều phối | 1 transaction / lượt (T1) + log `REQUIRES_NEW` | Advisory `WMS_DISPATCH` → các đơn (`FOR UPDATE SKIP LOCKED`) → các kho (`FOR NO KEY UPDATE`, theo id) |
+| F-08 Xác nhận giao | 1 transaction | Đơn (`FOR UPDATE`) → kho (`FOR NO KEY UPDATE`) |
+| F-09 Hoàn hàng | 1 transaction / lượt (T1), gửi mail sau commit | Advisory `WMS_RETURN` → các đơn (`FOR UPDATE SKIP LOCKED`) → các kho (`FOR NO KEY UPDATE`, theo id) |
 
 - Isolation mặc định **READ COMMITTED** của PostgreSQL; tính đúng đắn dựa vào khóa dòng, không cần SERIALIZABLE.
 - **Thứ tự khóa cố định:** advisory lock → dòng `orders` → dòng `warehouse` (id tăng dần). Mọi function theo cùng thứ tự nên không xảy ra deadlock.
+- **Dòng `warehouse` luôn khóa bằng `FOR NO KEY UPDATE`, không dùng `FOR UPDATE`.** Khóa ngoại `orders.warehouse_id` và `order_history.warehouse_id` làm mỗi lần UPDATE/INSERT đơn hoặc lịch sử giữ khóa `KEY SHARE` trên dòng kho. `FOR UPDATE` xung đột với `KEY SHARE`, nên 2 transaction cùng đụng 1 kho (ví dụ F-08 và BATCH-01) chờ nhau và PostgreSQL báo `deadlock detected` (đã tái hiện bằng test ở bước Coding). `FOR NO KEY UPDATE` không xung đột với `KEY SHARE` nhưng vẫn chặn 2 transaction cùng sửa `available`, nên vẫn giữ được AD-04. Câu UPDATE không đổi khóa chính nên PostgreSQL cũng chỉ lấy khóa mức này.
+- Dòng `orders` vẫn khóa bằng `FOR UPDATE` (Q-DV-1) và `FOR UPDATE SKIP LOCKED` (Q-DP-2, Q-RT-1).
 - Mọi `RuntimeException` trong transaction → rollback toàn bộ (đơn, lịch sử, số chỗ kho).
 - Log: mỗi request ghi `username`, API, thời gian xử lý; batch ghi `batch_log` + log INFO tóm tắt; mail lỗi log WARN kèm mã đơn.
 
@@ -1355,13 +1357,13 @@ API-08 (file mẫu): đọc `classpath:/templates/excel/INB_ImportData.xlsx`, st
 
 **Xử lý** (`DispatchService.run`, transaction T1)
 
-1. `runAt` = `Clock.now()`. `BatchLockService.tryLock("WMS_DISPATCH")` (Q-DP-1). `false` → xử lý như bảng trên.
+1. `runAt` = `Clock.now()`. `BatchLockService.tryLock("WMS_DISPATCH")` (Q-DP-1). `false` → ghi SKIPPED và trả `Optional.empty()` (job kết thúc, nút trả 409 như bảng trên).
 2. `BatchLogService.start(...)` → `batch_log` RUNNING (`REQUIRES_NEW`).
-3. Lấy tối đa 100 đơn trạng thái 0, cũ nhất trước, khóa dòng (Q-DP-2, BR-01). Không có đơn → `totalCount` = 0, commit, log SUCCESS.
+3. Lấy tối đa 100 đơn trạng thái 0 có `created_at <= runAt`, cũ nhất trước, khóa dòng (Q-DP-2, BR-01). Không có đơn → `totalCount` = 0, commit, log SUCCESS.
 4. Đọc 20 kho với `available` (Q-DP-3), giữ `free[kho]` trong bộ nhớ. Không khóa ở bước này vì trong lúc chạy chỉ có thao tác **cộng** chỗ (F-08, F-09) chen vào, nên `free` trong bộ nhớ không bao giờ lớn hơn thực tế.
 5. Với từng đơn theo thứ tự: lọc kho `free > 0` (BR-02); tính Haversine tới tọa độ BNH; chọn khoảng cách nhỏ nhất, hòa thì mã kho nhỏ hơn (BR-03). Có kho → Q-DP-4 + `OrderHistoryWriter` (status 1, kho, `performed_by`, `runAt`) → `free[kho]--`, `n[kho]++`. Không còn kho → `skipped++`, đơn giữ trạng thái 0 (BR-07).
 6. Với từng kho có `n > 0`, theo id tăng dần: `WarehouseCapacityService.reserve(whId, n)` (Q-DP-5, BR-05). Số dòng cập nhật = 0 → ném lỗi → rollback cả lượt.
-7. Commit T1 (nhả advisory lock). `BatchLogService.finish(SUCCESS, total, assigned, skipped)`.
+7. Commit T1 (nhả advisory lock). `BatchLogService.finish(SUCCESS, total, assigned, skipped)`, trả `Optional.of(DispatchResult)`.
 8. Exception ở bước 3 → 6 → rollback T1, `batch_log` FAILED + `message`; nút thủ công trả 500 SYSS-0002.
 
 Thuật toán chọn kho và hàm Haversine (`WarehouseSelector.distanceKm`, có chặn `Math.min(1.0, a)`) chỉ viết ở **2.8.4**; SQL Q-DP-1 → Q-DP-5 chỉ viết ở **2.8.5**. API-10 và BATCH-01 gọi cùng `DispatchService`, nên dùng đúng các thành phần đó.
@@ -1438,7 +1440,7 @@ UPDATE orders SET status = :newStatus, delivered_at = :now,
        fail_count = fail_count + :inc, updated_at = :now      -- :inc = 1 nếu FAILED, 0 nếu SUCCESS
  WHERE id = :orderId;
 -- Q-DV-3: release(whId, n)  (dùng chung với F-09)
-SELECT available FROM warehouse WHERE id = :whId FOR UPDATE;
+SELECT available FROM warehouse WHERE id = :whId FOR NO KEY UPDATE;
 UPDATE warehouse SET available = LEAST(capacity, available + :n), updated_at = :now WHERE id = :whId;
 ```
 
@@ -1556,10 +1558,15 @@ wms:
 ```
 
 ```java
-@Scheduled(cron = "${wms.batch.dispatch.cron}", zone = "${wms.batch.dispatch.zone}")
+@Component
 @ConditionalOnProperty(prefix = "wms.batch.dispatch", name = "enabled", havingValue = "true")
-public void run() { dispatchService.run(TriggerType.SCHEDULE, "system"); }
+public class DispatchJob {                       // đặt ở class: enabled = false thì không tạo bean, không lên lịch
+    @Scheduled(cron = "${wms.batch.dispatch.cron}", zone = "${wms.batch.dispatch.zone}")
+    public void run() { dispatchService.run(TriggerType.SCHEDULE, "system"); }
+}
 ```
+
+`@ConditionalOnProperty` phải đặt ở **class** `DispatchJob`. Đặt trên method `@Scheduled` không có tác dụng (annotation này chỉ quyết định có tạo bean hay không), nên batch vẫn chạy dù `enabled: false`.
 
 ### 2.8.3 Luồng xử lý
 
@@ -1572,7 +1579,7 @@ Ký hiệu flow chart (dùng chung cho 2.8.3 và 2.9.3): hình bo tròn màu đ�
 | 1 | `runAt = Clock.now()` (dùng cho mọi cột thời gian của lượt). Mở T1, đặt `SET LOCAL lock_timeout = '5s'`, `SET LOCAL statement_timeout = '60s'` | `DispatchService` |
 | 2 | Lấy khóa lượt. `false` → rollback T1, ghi `batch_log` SKIPPED → cron: kết thúc; nút: 409 "Đang có lượt điều phối khác chạy, vui lòng thử lại sau." | Q-DP-1 |
 | 3 | Ghi `batch_log` RUNNING (`REQUIRES_NEW`, commit ngay để nhìn thấy lượt đang chạy) | `BatchLogService.start` |
-| 4 | Lấy ≤ 100 đơn `status = 0` theo `created_at, id`, khóa dòng `FOR UPDATE SKIP LOCKED`. Rỗng → bước 8 | Q-DP-2 |
+| 4 | Lấy ≤ 100 đơn `status = 0` và `created_at <= runAt` (để `stored_at = runAt` không sớm hơn ngày tạo), theo `created_at, id`, khóa dòng `FOR UPDATE SKIP LOCKED`. Rỗng → bước 8 | Q-DP-2 |
 | 5 | Đọc 20 kho (id, code, tọa độ, `available`) — không khóa | Q-DP-3 |
 | 6 | Chạy thuật toán chọn kho trong bộ nhớ (2.8.4) → danh sách `assigned`, `skipped`, `reserved[kho] = n` | `WarehouseSelector.select` |
 | 7 | Ghi DB: cập nhật đơn được xếp + lịch sử (JDBC batch); sau đó với từng kho có `n > 0` theo **id tăng dần**: khóa dòng kho, trừ `n` | Q-DP-4, Q-DP-4b, Q-DP-5 |
@@ -1665,8 +1672,8 @@ Mục 1.6 của bản phân tích có nêu ShedLock như một lựa chọn dự
 | I-1 | `0 ≤ available ≤ capacity` | CHECK `ck_warehouse_available` ở DB; trừ có điều kiện `available >= n`; cộng dùng `LEAST(capacity, …)` |
 | I-2 | Không có 2 lượt điều phối cùng trừ chỗ | Advisory lock: tại mỗi thời điểm chỉ 1 lượt chạy |
 | I-3 | `free` trong bộ nhớ không bao giờ lớn hơn chỗ trống thật | Trong lúc lượt chạy, chỉ có thao tác **cộng** chỗ (xác nhận giao thành công, BATCH-02) xen vào, nên giá trị thật chỉ tăng so với snapshot |
-| I-4 | Không mất lượt +1 chạy đồng thời | Trừ **theo chênh lệch** `available = available − n` (không ghi đè giá trị tuyệt đối), khóa dòng `FOR UPDATE` trong cùng transaction |
-| I-5 | Không deadlock | Thứ tự khóa cố định: advisory → dòng `orders` → dòng `warehouse` theo id tăng dần (giống F-08, F-09) |
+| I-4 | Không mất lượt +1 chạy đồng thời | Trừ **theo chênh lệch** `available = available − n` (không ghi đè giá trị tuyệt đối), khóa dòng `FOR NO KEY UPDATE` trong cùng transaction |
+| I-5 | Không deadlock | Thứ tự khóa cố định: advisory → dòng `orders` → dòng `warehouse` theo id tăng dần (giống F-08, F-09). Dòng kho khóa bằng `FOR NO KEY UPDATE` để không xung đột với khóa `KEY SHARE` do khóa ngoại của `orders` / `order_history` giữ (2.7.0) |
 | I-6 | Đơn không bị xếp 2 lần | `FOR UPDATE SKIP LOCKED` khi lấy đơn + điều kiện `WHERE status = 0` khi cập nhật |
 
 Nhờ I-3, câu `UPDATE … WHERE available >= n` luôn cập nhật đúng 1 dòng. Nếu trả về 0 dòng thì có lỗi logic → ném `IllegalStateException` → rollback cả lượt (không để số chỗ sai).
@@ -1676,7 +1683,8 @@ Nhờ I-3, câu `UPDATE … WHERE available >= n` luôn cập nhật đúng 1 d�
 SELECT pg_try_advisory_xact_lock(hashtext('WMS_DISPATCH'));
 -- Q-DP-2
 SELECT id, order_code, receiver_lat, receiver_lon FROM orders
- WHERE status = 0 ORDER BY created_at, id LIMIT :batchSize FOR UPDATE SKIP LOCKED;
+ WHERE status = 0 AND created_at <= :runAt          -- không xếp đơn tạo sau thời điểm chạy (stored_at ≥ created_at)
+ ORDER BY created_at, id LIMIT :batchSize FOR UPDATE SKIP LOCKED;
 -- Q-DP-3
 SELECT id, code, latitude, longitude, available FROM warehouse ORDER BY code;
 -- Q-DP-4 (JDBC batch, 1 câu / đơn được xếp)
@@ -1686,7 +1694,7 @@ UPDATE orders SET status = 1, warehouse_id = :whId, stored_at = :runAt, updated_
 INSERT INTO order_history (order_id, warehouse_id, status, fail_reason_code, performed_by, performed_at)
 VALUES (:orderId, :whId, 1, NULL, :performer, :runAt);
 -- Q-DP-5 (mỗi kho có n > 0, theo id tăng dần)
-SELECT available FROM warehouse WHERE id = :whId FOR UPDATE;
+SELECT available FROM warehouse WHERE id = :whId FOR NO KEY UPDATE;
 UPDATE warehouse SET available = available - :n, updated_at = :runAt
  WHERE id = :whId AND available >= :n;       -- phải = 1 dòng
 ```
@@ -1741,9 +1749,9 @@ Giám sát vận hành: lượt gần nhất `SELECT * FROM batch_log WHERE job_
 
 | Lớp | Package | Trách nhiệm |
 |---|---|---|
-| `DispatchJob` | `batch` | `@Scheduled` theo cấu hình, gọi `DispatchService.run(SCHEDULE, "system")` |
-| `DispatchController` | `controller` | API-10, gọi `run(MANUAL, username)`; map kết quả SKIPPED → 409 |
-| `DispatchService` | `service` | Transaction, khóa, đọc/ghi DB, gọi selector, ghi log |
+| `DispatchJob` | `batch` | `@ConditionalOnProperty` ở class, `@Scheduled` theo cấu hình, gọi `DispatchService.run(SCHEDULE, "system")` |
+| `DispatchController` | `controller` | API-10, gọi `run(MANUAL, username)`; `Optional` rỗng (lượt bị bỏ qua) → 409 SYSS-0002, có giá trị → 200 `DispatchResult` |
+| `DispatchService` | `service` | Transaction, khóa, đọc/ghi DB, gọi selector, ghi log. `run(trigger, performer)` trả `Optional<DispatchResult>`: **rỗng** khi bị bỏ qua (lượt khác đang chạy, `batch_log` SKIPPED), có giá trị khi chạy xong |
 | `WarehouseSelector` | `service.dispatch` | Thuật toán chọn kho (hàm thuần) |
 | `BatchLockService`, `BatchLogService`, `WarehouseCapacityService`, `OrderHistoryWriter` | `common` / `batch` | Thành phần dùng chung (2.7.0), dùng lại cho BATCH-02 |
 | `DispatchProperties` | `config` | `@ConfigurationProperties("wms.batch.dispatch")` |
@@ -1795,9 +1803,12 @@ spring:
 ```
 
 ```java
-@Scheduled(cron = "${wms.batch.return.cron}", zone = "${wms.batch.return.zone}")
+@Component
 @ConditionalOnProperty(prefix = "wms.batch.return", name = "enabled", havingValue = "true")
-public void run() { returnService.run(TriggerType.SCHEDULE, "system"); }
+public class ReturnJob {                         // đặt ở class, cùng lý do với DispatchJob (2.8.2)
+    @Scheduled(cron = "${wms.batch.return.cron}", zone = "${wms.batch.return.zone}")
+    public void run() { returnService.run(TriggerType.SCHEDULE, "system"); }
+}
 ```
 
 Mật khẩu SMTP chỉ lấy từ biến môi trường (`MAIL_*`), không ghi vào file cấu hình commit lên Git.
@@ -1926,7 +1937,7 @@ public MailSummary sendAll(List<ReturnedOrder> orders) {          // orders đú
 
 ### 2.9.6 Khóa, tính đúng và xử lý lỗi
 
-**Thứ tự khóa:** advisory `WMS_RETURN` → các dòng `orders` (`FOR UPDATE SKIP LOCKED`) → các dòng `warehouse` (`FOR UPDATE`, theo id tăng dần). Cùng quy ước với BATCH-01 và F-08, nên không có deadlock.
+**Thứ tự khóa:** advisory `WMS_RETURN` → các dòng `orders` (`FOR UPDATE SKIP LOCKED`) → các dòng `warehouse` (`FOR NO KEY UPDATE`, theo id tăng dần). Cùng quy ước với BATCH-01 và F-08, nên không có deadlock (lý do dùng `FOR NO KEY UPDATE` ở 2.7.0).
 
 | # | Tình huống đồng thời | Kết quả |
 |---|---|---|
@@ -1966,7 +1977,7 @@ UPDATE orders SET status = 4, returned_at = :runAt, updated_at = :runAt
 INSERT INTO order_history (order_id, warehouse_id, status, fail_reason_code, performed_by, performed_at)
 VALUES (:orderId, :whId, 4, NULL, 'system', :runAt);
 -- Q-RT-4 (mỗi kho có m > 0, id tăng dần)
-SELECT available FROM warehouse WHERE id = :whId FOR UPDATE;
+SELECT available FROM warehouse WHERE id = :whId FOR NO KEY UPDATE;
 UPDATE warehouse SET available = LEAST(capacity, available + :m), updated_at = :runAt WHERE id = :whId;
 ```
 
@@ -2006,7 +2017,7 @@ Cảnh báo vận hành: `error_count > 0` ở 2 lượt liên tiếp (kiểm tr
 
 | Lớp | Package | Trách nhiệm |
 |---|---|---|
-| `ReturnJob` | `batch` | `@Scheduled`, gọi `ReturnService.run(SCHEDULE, "system")` |
+| `ReturnJob` | `batch` | `@ConditionalOnProperty` ở class, `@Scheduled`, gọi `ReturnService.run(SCHEDULE, "system")` |
 | `ReturnService` | `service` | Lock, T1 (Q-RT-1 → Q-RT-4), gọi gửi mail sau commit, ghi `batch_log` |
 | `ReturnMailSender` | `service.mail` | Duyệt `mailQueue`, BNH → NCC [GĐ], đếm sent/skipped/failed, ngưỡng SMTP sập |
 | `MailTemplateRenderer` | `service.mail` | Đọc 2 mẫu trong `templates/mail/`, thay `{{tham số}}` |
