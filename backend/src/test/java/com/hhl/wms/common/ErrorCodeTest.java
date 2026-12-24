@@ -12,6 +12,14 @@ class ErrorCodeTest {
                 .isEqualTo("Giá trị vượt quá quy định 15 ngày");
     }
 
+    /** Nội dung phải đúng nguyên văn bảng mã của SRS. */
+    @Test
+    void loginMessagesMatchSrs() {
+        assertThat(ErrorCode.SYSS_2000.message())
+                .isEqualTo("Tên tài khoản không tồn tại trong hệ thống");
+        assertThat(ErrorCode.SYSS_2001.message()).isEqualTo("Thông tin đăng nhập chưa chính xác");
+    }
+
     @Test
     void fromCodeFindsEnumByString() {
         assertThat(ErrorCode.fromCode("SYSS-1101")).contains(ErrorCode.SYSS_1101);

@@ -16,7 +16,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   'SYSS-0014': 'Đơn hàng không ở trạng thái cho phép xuất nhãn',
   'SYSS-1100': 'Đơn hàng không tồn tại trong hệ thống',
   'SYSS-1101': 'Đơn hàng không ở trạng thái xác nhận',
-  'SYSS-2000': 'Tên tài khoản không tồn tại',
+  'SYSS-2000': 'Tên tài khoản không tồn tại trong hệ thống',
   'SYSS-2001': 'Thông tin đăng nhập chưa chính xác',
 }
 

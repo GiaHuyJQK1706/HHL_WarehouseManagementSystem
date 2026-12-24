@@ -26,7 +26,7 @@ public enum ErrorCode {
     SYSS_0014("SYSS-0014", "Đơn hàng không ở trạng thái cho phép xuất nhãn"),
     SYSS_1100("SYSS-1100", "Đơn hàng không tồn tại trong hệ thống"),
     SYSS_1101("SYSS-1101", "Đơn hàng không ở trạng thái xác nhận"),
-    SYSS_2000("SYSS-2000", "Tên tài khoản không tồn tại"),
+    SYSS_2000("SYSS-2000", "Tên tài khoản không tồn tại trong hệ thống"),
     SYSS_2001("SYSS-2001", "Thông tin đăng nhập chưa chính xác");
 
     private final String code;
