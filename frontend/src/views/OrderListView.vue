@@ -7,6 +7,7 @@ import { ElMessage } from 'element-plus'
 import { fetchWarehouses } from '@/api/masterData'
 import { searchOrders } from '@/api/orders'
 import type { OrderListItem, Warehouse } from '@/api/types'
+import DispatchDialog from '@/components/DispatchDialog.vue'
 import ImportDialog from '@/components/ImportDialog.vue'
 import OrderStatusTag from '@/components/OrderStatusTag.vue'
 import { formatError } from '@/constants/errorCodes'
@@ -165,7 +166,10 @@ function onImported() {
   onPageChange(1)
 }
 
-/** ⑨ ⑩ thuộc các task sau (5.7 Điều phối, 5.9 Xuất nhãn). */
+/** ⑨ Dialog điều phối DLG-01. Chạy xong thì tìm lại với điều kiện và trang đang có. */
+const dispatchVisible = ref(false)
+
+/** ⑩ thuộc task 5.9 Xuất nhãn. */
 function notYet(feature: string) {
   ElMessage.info(`${feature}: chức năng đang được phát triển`)
 }
@@ -262,7 +266,7 @@ onMounted(async () => {
           + Tạo đơn
         </el-button>
         <el-button data-test="import" @click="importVisible = true">Import</el-button>
-        <el-button type="warning" data-test="dispatch" @click="notYet('Điều phối')">
+        <el-button type="warning" data-test="dispatch" @click="dispatchVisible = true">
           Điều phối
         </el-button>
         <el-button :disabled="!canExportLabels" data-test="labels" @click="notYet('Xuất nhãn')">
@@ -364,6 +368,7 @@ onMounted(async () => {
     </el-card>
 
     <ImportDialog v-model="importVisible" @imported="onImported" />
+    <DispatchDialog v-model="dispatchVisible" @dispatched="load" />
   </section>
 </template>
 
