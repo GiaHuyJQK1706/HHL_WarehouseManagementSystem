@@ -20,8 +20,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class WarehouseCapacityService {
 
     /**
-     * Khóa dòng kho. Dùng {@code FOR NO KEY UPDATE} thay cho {@code FOR UPDATE} của thiết kế: vẫn
-     * chặn mọi transaction khác đổi số chỗ, nhưng không xung đột với khóa {@code KEY SHARE}.
+     * Khóa dòng kho. Dùng {@code FOR NO KEY UPDATE}, không dùng {@code FOR UPDATE} (thiết kế
+     * 2.7.0): vẫn chặn mọi transaction khác đổi số chỗ, nhưng không xung đột với khóa {@code KEY
+     * SHARE}.
      *
      * <p>PostgreSQL tự lấy {@code KEY SHARE} trên dòng kho để kiểm khóa ngoại, mỗi khi gán kho cho
      * đơn hoặc ghi lịch sử; tức là trước bước khóa kho, và theo thứ tự đơn chứ không theo id kho.

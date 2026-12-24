@@ -23,7 +23,6 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -32,9 +31,6 @@ import org.springframework.transaction.annotation.Transactional;
 /** Nghiệp vụ đơn hàng: F-02 danh sách đơn (5.3), F-03 tạo đơn (5.4), F-06 chi tiết đơn (5.6). */
 @Service
 public class OrderService {
-
-    /** Định dạng mã đơn {@code DH-yyMMdd-XXXXX} (AD-04). */
-    private static final Pattern ORDER_CODE = Pattern.compile("^DH-\\d{6}-\\d{5}$");
 
     private final OrderQueryRepository orderQuery;
     private final OrderCommandRepository orderCommand;
@@ -114,7 +110,7 @@ public class OrderService {
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public OrderDetail getDetail(String orderCode) {
-        if (!ORDER_CODE.matcher(orderCode).matches()) {
+        if (!OrderCodeGenerator.isValid(orderCode)) {
             throw BusinessException.orderNotFound();
         }
         return orderQuery.findDetail(orderCode).orElseThrow(BusinessException::orderNotFound);
