@@ -9,7 +9,7 @@ flowchart TB
     S1 --> D1{"Có đơn nào không?"}:::dec
     D1 -- "Không (0 đơn)" --> Z0["Commit T1<br/>batch_log status = SUCCESS, total = 0"]:::ok
     D1 -- "Có (1 → 100 đơn)" --> S2["Bước 2–4. Từng đơn theo thứ tự trên:<br/>status = 4, returned_at = runAt (Q-RT-2)<br/>ghi order_history status 4, performer system (Q-RT-3)<br/>m[kho] += 1, thêm đơn vào mailQueue"]:::op
-    S2 --> S5["Bước 5. Từng kho có m > 0 theo id tăng dần:<br/>khóa dòng kho, available = LEAST(capacity, available + m) (Q-RT-4)"]:::op
+    S2 --> S5["Bước 5. Từng kho có m > 0 theo id tăng dần:<br/>khóa dòng kho FOR NO KEY UPDATE, available = LEAST(capacity, available + m) (Q-RT-4)"]:::op
     S5 --> S6["Bước 6. Commit T1 (tự nhả advisory lock)<br/>Từ đây trạng thái đơn đã chốt"]:::ok
     S6 --> L{"Còn đơn trong mailQueue?<br/>(mỗi đơn: BNH rồi NCC [GĐ])"}:::dec
     L -- "Có" --> SD{"SMTP đã lỗi kết nối<br/>3 lần liên tiếp?"}:::dec

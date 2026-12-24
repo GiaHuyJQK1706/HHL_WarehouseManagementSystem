@@ -34,7 +34,7 @@ sequenceDiagram
             H->>DB: Q-CR-3 INSERT order_history
             opt result = SUCCESS
                 S->>W: release(warehouseId, 1)
-                W->>DB: Q-DV-3 khóa kho, available = LEAST(capacity, available + 1)
+                W->>DB: Q-DV-3 FOR NO KEY UPDATE kho, available = LEAST(capacity, available + 1)
             end
             Note over S,DB: COMMIT
             S-->>C: DeliveryResponse

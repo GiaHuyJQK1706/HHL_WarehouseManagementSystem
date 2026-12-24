@@ -19,11 +19,11 @@ sequenceDiagram
     alt locked = false
         Note over S,DB: ROLLBACK T1
         S->>L: finish(SKIPPED)
-        S-->>J: DispatchResult(SKIPPED), kết thúc
+        S-->>J: Optional.empty(), kết thúc
     else locked = true
         S->>L: Bước 3. start(SCHEDULE) → RUNNING (REQUIRES_NEW)
         L-->>S: batchLogId
-        S->>DB: Bước 4. Q-DP-2 SELECT ≤ 100 đơn status 0 FOR UPDATE SKIP LOCKED
+        S->>DB: Bước 4. Q-DP-2 SELECT ≤ 100 đơn status 0 ∧ created_at ≤ runAt FOR UPDATE SKIP LOCKED
         DB-->>S: orders
         opt orders ≠ ∅
             S->>DB: Bước 5. Q-DP-3 SELECT 20 kho (không khóa)
@@ -37,7 +37,7 @@ sequenceDiagram
             end
             loop mỗi kho có n > 0, id tăng dần
                 S->>W: Bước 7b. reserve(whId, n)
-                W->>DB: Q-DP-5 khóa kho, available −= n
+                W->>DB: Q-DP-5 FOR NO KEY UPDATE kho, available −= n
                 DB-->>W: số dòng cập nhật
                 opt số dòng cập nhật = 0
                     W-->>S: throw IllegalStateException
@@ -51,6 +51,6 @@ sequenceDiagram
         else không có exception
             Note over S,DB: COMMIT T1, nhả advisory lock (bước 8)
             S->>L: finish(SUCCESS, total, success = assigned, skipped)
-            S-->>J: DispatchResult, kết thúc
+            S-->>J: Optional.of(DispatchResult), kết thúc
         end
     end

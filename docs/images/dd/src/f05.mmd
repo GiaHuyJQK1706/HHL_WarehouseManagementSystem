@@ -23,13 +23,13 @@ sequenceDiagram
         Note over S,DB: ROLLBACK T1
         S->>L: finish(SKIPPED)
         alt trigger = SCHEDULE
-            S-->>J: DispatchResult(SKIPPED), kết thúc
+            S-->>J: Optional.empty(), kết thúc
         else trigger = MANUAL
-            S-->>C: DispatchResult(SKIPPED) → 409 SYSS-0002
+            S-->>C: Optional.empty() → 409 SYSS-0002
         end
     else locked = true
         S->>L: start(MANUAL / SCHEDULE) → RUNNING
-        S->>DB: Q-DP-2 SELECT ≤ 100 đơn status 0 ORDER BY created_at FOR UPDATE SKIP LOCKED
+        S->>DB: Q-DP-2 SELECT ≤ 100 đơn status 0 ∧ created_at ≤ runAt FOR UPDATE SKIP LOCKED
         DB-->>S: orders
         S->>DB: Q-DP-3 SELECT 20 kho
         DB-->>S: warehouses (available)
@@ -47,13 +47,13 @@ sequenceDiagram
         end
         loop mỗi kho có n[kho] > 0, id tăng dần
             S->>W: reserve(whId, n)
-            W->>DB: Q-DP-5 khóa kho, available −= n
+            W->>DB: Q-DP-5 FOR NO KEY UPDATE kho, available −= n
         end
         Note over S,DB: COMMIT T1 (nhả advisory lock)
         S->>L: finish(SUCCESS, total, assigned, skipped)
         alt trigger = SCHEDULE
-            S-->>J: DispatchResult, kết thúc
+            S-->>J: Optional.of(DispatchResult), kết thúc
         else trigger = MANUAL
-            S-->>C: DispatchResult → 200 SYSS-0001
+            S-->>C: Optional.of(DispatchResult) → 200 SYSS-0001
         end
     end
