@@ -147,3 +147,15 @@ export interface ImportResult {
   firstOrderCode: string
   lastOrderCode: string
 }
+
+/** API-10 response `data`: kết quả 1 lượt điều phối. */
+export interface DispatchResult {
+  batchLogId: number
+  /** Số đơn mới lấy ra trong lượt (≤ 100) = assignedCount + skippedCount. */
+  totalCount: number
+  assignedCount: number
+  /** Số đơn không còn kho trống, giữ trạng thái Đơn hàng mới. */
+  skippedCount: number
+  startedAt: string
+  finishedAt: string
+}
