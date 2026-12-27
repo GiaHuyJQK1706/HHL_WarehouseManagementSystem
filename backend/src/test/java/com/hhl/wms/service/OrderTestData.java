@@ -7,20 +7,22 @@ import java.nio.file.Path;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * Dữ liệu và câu kiểm dùng chung cho IT điều phối. Các IT này cần nhiều transaction thật nên không
- * dùng {@code @Transactional} để rollback, mà dọn bảng bằng {@link #reset()}.
+ * Dữ liệu và câu kiểm dùng chung cho IT điều phối và xác nhận giao. Các IT này cần nhiều
+ * transaction thật nên không dùng {@code @Transactional} để rollback, mà dọn bảng bằng {@link
+ * #reset()}.
  */
-class DispatchTestData {
+class OrderTestData {
 
     /** Thời điểm tạo của đơn đầu tiên; phải ở quá khứ thì mới được điều phối. */
     static final OffsetDateTime FIRST_CREATED = OffsetDateTime.parse("2026-01-05T08:00:00+07:00");
 
     private final JdbcTemplate jdbc;
 
-    DispatchTestData(JdbcTemplate jdbc) {
+    OrderTestData(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
 
@@ -53,6 +55,26 @@ class DispatchTestData {
                 whCode);
     }
 
+    /**
+     * Đơn số {@code n} đang nằm ở kho {@code whCode} và chiếm 1 chỗ: Lưu kho (1), hoặc Giao thất
+     * bại (3) nếu {@code failCount > 0}.
+     */
+    long storedOrderAt(String whCode, int n, int failCount) {
+        long id = newOrderAt(whCode, n);
+        jdbc.update(
+                """
+                UPDATE orders SET status = ?, warehouse_id = ?, stored_at = ?, fail_count = ?
+                 WHERE id = ?
+                """,
+                failCount > 0 ? 3 : 1,
+                warehouseId(whCode),
+                FIRST_CREATED.plusHours(1),
+                failCount,
+                id);
+        jdbc.update("UPDATE warehouse SET available = available - 1 WHERE code = ?", whCode);
+        return id;
+    }
+
     static String code(int n) {
         return "DH-260105-%05d".formatted(n);
     }
@@ -73,6 +95,31 @@ class DispatchTestData {
     int countByStatus(int status) {
         return jdbc.queryForObject(
                 "SELECT count(*) FROM orders WHERE status = ?", Integer.class, status);
+    }
+
+    Map<String, Object> order(int n) {
+        return jdbc.queryForMap("SELECT * FROM orders WHERE order_code = ?", code(n));
+    }
+
+    /** Lịch sử của đơn số {@code n}, theo thứ tự ghi. */
+    List<Map<String, Object>> histories(int n) {
+        return jdbc.queryForList(
+                """
+                SELECT h.* FROM order_history h JOIN orders o ON o.id = h.order_id
+                 WHERE o.order_code = ? ORDER BY h.id
+                """,
+                code(n));
+    }
+
+    /**
+     * Chờ đến khi có đủ {@code n} session thật sự đang bị khóa trong DB chặn. Mỗi session chờ nhiều
+     * nhất 1 khóa tại một thời điểm.
+     */
+    void awaitBlockedSessions(int n) throws InterruptedException {
+        while (jdbc.queryForObject("SELECT count(*) FROM pg_locks WHERE NOT granted", Integer.class)
+                < n) {
+            TimeUnit.MILLISECONDS.sleep(10);
+        }
     }
 
     List<Map<String, Object>> batchLogs() {

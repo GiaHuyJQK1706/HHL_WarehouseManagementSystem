@@ -1,6 +1,6 @@
 package com.hhl.wms.service;
 
-import static com.hhl.wms.service.DispatchTestData.code;
+import static com.hhl.wms.service.OrderTestData.code;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -44,11 +44,11 @@ class DispatchIT {
     @Autowired JdbcTemplate jdbc;
     @Autowired MockMvc mvc;
 
-    private DispatchTestData data;
+    private OrderTestData data;
 
     @BeforeEach
     void setUp() {
-        data = new DispatchTestData(jdbc);
+        data = new OrderTestData(jdbc);
         data.reset();
     }
 
