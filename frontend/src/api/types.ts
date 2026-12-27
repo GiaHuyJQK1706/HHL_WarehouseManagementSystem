@@ -140,6 +140,25 @@ export interface CreateOrderResponse {
   statusName: string
 }
 
+export type DeliveryResult = 'SUCCESS' | 'FAILED'
+
+/** API-07 request. */
+export interface DeliveryRequest {
+  result: DeliveryResult
+  /** Mã LD1–LD5, bắt buộc khi `FAILED`. */
+  failReasonCode: string | null
+}
+
+/** API-07 response `data`: đơn sau khi xác nhận giao. */
+export interface DeliveryResponse {
+  orderCode: string
+  status: OrderStatusValue
+  statusName: string
+  /** Giờ server ghi nhận lần giao này. */
+  deliveredAt: string
+  failCount: number
+}
+
 /** API-09 response `data` khi import thành công. */
 export interface ImportResult {
   totalRows: number

@@ -3,6 +3,8 @@ import type {
   ApiResponse,
   CreateOrderRequest,
   CreateOrderResponse,
+  DeliveryRequest,
+  DeliveryResponse,
   OrderDetail,
   OrderListItem,
   PageResponse,
@@ -50,5 +52,17 @@ export async function createOrder(body: CreateOrderRequest): Promise<CreateOrder
 /** API-06 `GET /api/orders/{orderCode}`. Mã lấy từ URL người dùng gõ nên phải encode. */
 export async function fetchOrder(orderCode: string): Promise<OrderDetail> {
   const res = await http.get<ApiResponse<OrderDetail>>(`/orders/${encodeURIComponent(orderCode)}`)
+  return res.data.data!
+}
+
+/** API-07 `POST /api/orders/{orderCode}/delivery`: xác nhận giao thành công / thất bại. */
+export async function confirmDelivery(
+  orderCode: string,
+  body: DeliveryRequest,
+): Promise<DeliveryResponse> {
+  const res = await http.post<ApiResponse<DeliveryResponse>>(
+    `/orders/${encodeURIComponent(orderCode)}/delivery`,
+    body,
+  )
   return res.data.data!
 }

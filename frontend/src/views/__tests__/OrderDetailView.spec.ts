@@ -7,9 +7,11 @@ import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
 import router from '@/router'
 import { fetchOrder } from '@/api/orders'
 import type { OrderDetail } from '@/api/types'
+import DeliveryDialog from '@/components/DeliveryDialog.vue'
 import OrderDetailView from '../OrderDetailView.vue'
 
 vi.mock('@/api/orders', () => ({ fetchOrder: vi.fn<typeof fetchOrder>() }))
+vi.mock('@/api/masterData', () => ({ fetchFailReasons: () => Promise.resolve([]) }))
 
 const CODE = 'DH-261129-00041'
 
@@ -143,5 +145,36 @@ describe('OrderDetailView (SCR-04)', () => {
     resolveOld(order())
     await flushPromises()
     expect(wrapper.find('h2').text()).toContain('DH-261129-00042')
+  })
+  it('② mở POP-02 của đúng đơn; xác nhận xong thì tải lại trạng thái và lịch sử', async () => {
+    vi.mocked(fetchOrder)
+      .mockResolvedValueOnce(order())
+      .mockResolvedValueOnce(order({ status: 2, canConfirmDelivery: false }))
+    const wrapper = await mountView()
+    const dialog = () => wrapper.findComponent(DeliveryDialog)
+    expect(dialog().props('modelValue')).toBe(false)
+
+    await wrapper.find('[data-test=confirm]').trigger('click')
+    expect(dialog().props()).toMatchObject({ modelValue: true, orderCode: CODE })
+
+    dialog().vm.$emit('changed')
+    await flushPromises()
+    expect(fetchOrder).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('[data-test=card]').text()).toContain('2 · Giao thành công')
+    expect(wrapper.find('[data-test=confirm]').attributes('disabled')).toBeDefined()
+  })
+
+  it('đổi sang đơn khác khi POP-02 đang mở: popup đóng, không xác nhận nhầm đơn', async () => {
+    vi.mocked(fetchOrder)
+      .mockResolvedValueOnce(order())
+      .mockResolvedValueOnce(order({ orderCode: 'DH-261129-00042' }))
+    const wrapper = await mountView()
+    await wrapper.find('[data-test=confirm]').trigger('click')
+    await wrapper.setProps({ orderCode: 'DH-261129-00042' })
+    await flushPromises()
+    expect(wrapper.findComponent(DeliveryDialog).props()).toMatchObject({
+      modelValue: false,
+      orderCode: 'DH-261129-00042',
+    })
   })
 })

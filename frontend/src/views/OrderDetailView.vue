@@ -5,6 +5,7 @@ import { ElMessage } from 'element-plus'
 
 import { fetchOrder } from '@/api/orders'
 import type { OrderDetail, PartyDetail } from '@/api/types'
+import DeliveryDialog from '@/components/DeliveryDialog.vue'
 import OrderStatusTag from '@/components/OrderStatusTag.vue'
 import { ORDER_STATUS_META } from '@/constants/orderStatus'
 import { getErrorMessage, isClientError } from '@/utils/apiError'
@@ -16,6 +17,8 @@ const order = ref<OrderDetail | null>(null)
 const loading = ref(false)
 /** Lỗi khi tải; `canRetry` = false với lỗi 4xx (SYSS-1100) vì tải lại cũng không khác. */
 const failure = ref<{ message: string; canRetry: boolean } | null>(null)
+
+const deliveryVisible = ref(false)
 
 /** Số thứ tự lần tải mới nhất: đổi mã trên URL nhanh thì bỏ response của mã cũ. */
 let latestLoad = 0
@@ -41,7 +44,14 @@ async function load() {
 }
 
 // Vue Router dùng lại component khi chỉ đổi :orderCode, nên theo dõi prop thay cho onMounted.
-watch(() => props.orderCode, load, { immediate: true })
+watch(
+  () => props.orderCode,
+  () => {
+    deliveryVisible.value = false // POP-02 đang mở là của đơn cũ, không để xác nhận nhầm đơn mới
+    load()
+  },
+  { immediate: true },
+)
 
 interface InfoCard {
   title: string
@@ -89,11 +99,6 @@ const cards = computed<InfoCard[]>(() => {
     { title: 'Bên nhận hàng', rows: partyRows(o.receiver) },
   ]
 })
-
-/** ② POP-02 thuộc task 5.8. */
-function onConfirm() {
-  ElMessage.info('Xác nhận giao hàng: chức năng đang được phát triển')
-}
 </script>
 
 <template>
@@ -121,7 +126,7 @@ function onConfirm() {
           class="confirm"
           :disabled="!order.canConfirmDelivery"
           data-test="confirm"
-          @click="onConfirm"
+          @click="deliveryVisible = true"
         >
           Xác nhận giao hàng
         </el-button>
@@ -160,6 +165,14 @@ function onConfirm() {
           <el-table-column label="Người thực hiện" prop="performedBy" min-width="140" />
         </el-table>
       </el-card>
+
+      <!-- ② POP-02. key: mỗi đơn 1 popup riêng, request của đơn cũ về muộn không đụng đơn mới -->
+      <DeliveryDialog
+        :key="order.orderCode"
+        v-model="deliveryVisible"
+        :order-code="order.orderCode"
+        @changed="load"
+      />
     </template>
   </section>
 </template>
