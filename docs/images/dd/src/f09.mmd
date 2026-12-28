@@ -9,10 +9,10 @@ sequenceDiagram
     participant DB as PostgreSQL
     participant M as ReturnMailSender
     participant SMTP as SMTP
-    J->>S: run(SCHEDULE, "system") theo cron 0 0 10-22 * * *
+    J->>S: run(SCHEDULE, "system")<br/>theo cron 0 0 10-22 * * *
     Note over S,DB: BEGIN T1
     S->>K: tryLock("WMS_RETURN")
-    K->>DB: Q-RT-0 SELECT pg_try_advisory_xact_lock
+    K->>DB: Q-RT-0 SELECT<br/>pg_try_advisory_xact_lock
     DB-->>K: locked
     K-->>S: locked
     alt locked = false
@@ -21,34 +21,34 @@ sequenceDiagram
         S-->>J: kết thúc
     else locked = true
         S->>L: start(SCHEDULE) → RUNNING
-        S->>DB: Q-RT-1 SELECT ≤ 100 đơn status 3 ∧ fail_count ≥ 3 ORDER BY delivered_at FOR UPDATE SKIP LOCKED
+        S->>DB: Q-RT-1 SELECT ≤ 100 đơn<br/>status 3 ∧ fail_count ≥ 3<br/>ORDER BY delivered_at<br/>FOR UPDATE SKIP LOCKED
         DB-->>S: orders
         loop mỗi order, giao sớm nhất trước
-            S->>DB: Q-RT-2 UPDATE orders status 4, returned_at = runAt
-            S->>H: write(order, status 4, kho, "system")
+            S->>DB: Q-RT-2 UPDATE orders<br/>status 4, returned_at = runAt
+            S->>H: write(order, status 4,<br/>kho, "system")
             H->>DB: Q-RT-3 INSERT order_history
-            S->>S: m[kho] += 1, mailQueue.add(order)
+            Note right of S: m[kho] += 1, mailQueue.add(order)
         end
         loop mỗi kho có m[kho] > 0, id tăng dần
             S->>W: release(whId, m)
-            W->>DB: Q-RT-4 FOR NO KEY UPDATE kho, available = LEAST(capacity, available + m)
+            W->>DB: Q-RT-4 FOR NO KEY UPDATE kho,<br/>available = LEAST(capacity, available + m)
         end
         Note over S,DB: COMMIT T1 (nhả advisory lock)
-        S->>M: send(mailQueue)
-        loop mỗi order trong mailQueue, BNH rồi NCC [GĐ]
-            alt email = null
-                M->>M: skipped += 1
-            else email ≠ null
+        S->>M: sendAll(mailQueue)
+        loop mỗi đơn, gửi BNH rồi NCC [GĐ]
+            alt mail.to = null
+                Note right of M: skipped += 1, WARN NO_EMAIL
+            else mail.to ≠ null
                 M->>SMTP: gửi mail hoàn hàng
-                SMTP-->>M: kết quả gửi
-                alt kết quả = lỗi
-                    M->>M: log WARN, errorCount += 1 (không rollback)
-                else kết quả = OK
-                    M->>M: sent += 1
+                SMTP-->>M: result
+                alt result = MailException
+                    Note right of M: failed += 1, WARN SEND_FAIL<br/>(không rollback)
+                else result = OK
+                    Note right of M: sent += 1
                 end
             end
         end
-        M-->>S: MailResult(sent, skipped, errorCount)
-        S->>L: finish(SUCCESS, total, success, skipped, errorCount)
+        M-->>S: MailSummary(sent, skipped, failed)
+        S->>L: finish(SUCCESS, total, success,<br/>skipped_count = skipped,<br/>error_count = failed)
         S-->>J: kết thúc
     end

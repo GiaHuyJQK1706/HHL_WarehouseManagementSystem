@@ -26,7 +26,7 @@ Hệ thống theo mô hình **3 tầng**: Vue 3 SPA **chạy trong trình duyệ
 | 10 | ReturnService → Mail → SMTP | SMTP qua `JavaMailSender` | 2 mail text/plain UTF-8: BNH trước, NCC sau [GĐ] | BATCH-02, **sau khi** transaction cập nhật đơn đã commit (AD-07) |
 | 11 | Scheduler → Service | Gọi Java theo cron, không qua HTTP, không cần token | `runAt`, người thực hiện = `system` | BATCH-01 mỗi 20 phút, BATCH-02 mỗi giờ 10:00 → 22:00. Nút thủ công API-10 gọi cùng `DispatchService` qua HTTP |
 | 12 | Điện thoại/máy quét → Nginx | HTTPS GET `/orders/{mã đơn}` (link trong QR) | — | Nginx trả SPA, router mở SCR-04; chưa đăng nhập thì về `/login?redirect=/orders/{mã đơn}` rồi quay lại |
-| 13 | Config (Flyway) → PostgreSQL | JDBC | Migration V1 → V3 | Khi BE khởi động, trước khi nhận request. Profile `prod` kiểm tra biến môi trường trước (2.1.6) |
+| 13 | Config (Flyway) → PostgreSQL | JDBC | Migration V1 → V4 | Khi BE khởi động, trước khi nhận request. Profile `prod` kiểm tra biến môi trường trước (2.1.6) |
 
 **Luồng xử lý một request API** (áp dụng cho mọi API trừ tải file tĩnh; chi tiết từng chức năng ở 2.7). Mọi phản hồi đều đi ngược qua Nginx về trình duyệt.
 
@@ -47,7 +47,7 @@ Hệ thống theo mô hình **3 tầng**: Vue 3 SPA **chạy trong trình duyệ
 | Scheduler | `@Scheduled` + PostgreSQL advisory lock | BATCH-01 Điều phối `0 */20 * * * *`; BATCH-02 Hoàn hàng `0 0 10-22 * * *` (zone Asia/Ho_Chi_Minh); ghi `batch_log` |
 | File | Apache POI, ZXing | Đọc import + sinh file lỗi; nhãn A5 (Code128 + QR); Report01/02 theo template |
 | Mail | Spring Boot Mail (JavaMailSender) | 2 mẫu mail hoàn hàng (BNH, NCC); gửi sau khi commit; lỗi chỉ ghi log |
-| Database | PostgreSQL 18 + Flyway | Schema + seed theo version (V1–V3); `pg_trgm` cho tìm kiếm tương đối; advisory lock cho batch |
+| Database | PostgreSQL 18 + Flyway | Schema + seed theo version (V1–V4); `pg_trgm` cho tìm kiếm tương đối; advisory lock cho batch |
 | SMTP | Mailpit (dev), GreenMail (test), SMTP công ty (prod) | Nhận mail hoàn hàng từ BE |
 
 #### 2.1.2.1 System Context Diagram (C4 – mức 1)
@@ -100,11 +100,15 @@ backend/src/main/java/com/hhl/wms/
 │                 MailGateway, SmtpMailGateway
 ├─ file/          WmsExcel (POI + ZXing)
 ├─ batch/         DispatchJob, ReturnJob, BatchLockService, BatchLogService
-├─ repository/    WarehouseRepo, UserRepo, OrderRepo, OrderHistoryRepo, FailReasonRepo,
-│                 OrderSequenceRepo, BatchLogRepo
+├─ repository/    WarehouseRepository, UserRepository, OrderQueryRepository (danh sách, chi tiết),
+│                 OrderCommandRepository (tạo, import), DispatchRepository (F-05),
+│                 DeliveryRepository (F-08); F-07, F-09, F-10 đặt tên <Chức năng>Repository.
+│                 order_sequence, batch_log, fail_reason truy vấn trong OrderCodeGenerator,
+│                 BatchLogService, MasterDataService
 ├─ entity/  dto/  (request/response)
 backend/src/main/resources/
-├─ db/migration/  V1__init_schema.sql, V2__seed_master_data.sql, V3__seed_accounts.sql
+├─ db/migration/  V1__init_schema.sql, V2__seed_master_data.sql, V3__seed_accounts.sql,
+│                 V4__comment_batch_log_counts.sql (migration mới bắt đầu từ V5)
 ├─ templates/excel/ INB_ImportData.xlsx, LabelTemp.xlsx, Report01.xlsx, Report02.xlsx
 ├─ templates/mail/  return-receiver.txt, return-supplier.txt
 └─ application.yml, application-{dev,test,prod}.yml   (application-local.yml: không commit)
@@ -113,8 +117,8 @@ frontend/src/
 ├─ api/ (axios client, auth, order, report)  ├─ stores/ (auth, master)
 ├─ views/ (5 màn hình: LoginView SCR-01, OrderListView SCR-02, OrderCreateView SCR-03,
 │          OrderDetailView SCR-04, ReportView SCR-05)
-├─ components/ (ImportDialog POP-01, DeliveryDialog POP-02, OrderStatusTag, AppLayout;
-│               DLG-01 dùng ElMessageBox.confirm trong OrderListView)
+├─ components/ (ImportDialog POP-01, DeliveryDialog POP-02, DispatchDialog DLG-01,
+│               OrderStatusTag, PartyFieldset, AppLayout)
 └─ router/ (route guard)
 ```
 
@@ -166,7 +170,7 @@ Chỉ chạy **1 instance BE** ở giai đoạn này; advisory lock (AD-03) vẫ
 
 ```mermaid
 erDiagram
-    users ||--o{ user_warehouse : "được phân"
+    users ||--o{ user_warehouse : "phân kho"
     warehouse ||--o{ user_warehouse : "giao cho"
     warehouse |o--o{ orders : "lưu đơn"
     orders ||--|{ order_history : "có lịch sử"
@@ -360,8 +364,9 @@ SELECT w.code, w.capacity, w.available,
 | `V1__init_schema.sql` | Extension `pg_trgm`, 8 bảng, CHECK, FK, 15 index, comment | Tất cả |
 | `V2__seed_master_data.sql` | 20 kho (tọa độ, sức chứa đúng SRS; `available = capacity`) + LD1–LD5 | Tất cả |
 | `V3__seed_accounts.sql` | 4 tài khoản cố định + phân kho | Tất cả (prod đổi mật khẩu, xem lưu ý) |
+| `V4__comment_batch_log_counts.sql` | Cập nhật comment cột `batch_log.skipped_count`, `error_count` theo nghĩa mới (2.2.2). Không sửa V1 vì V1 đã chạy trên DB dev (Flyway kiểm checksum) | Tất cả |
 
-Cấu hình Spring: `spring.flyway.locations=classpath:db/migration`, `spring.jpa.hibernate.ddl-auto=validate`. Không sửa file đã chạy; thay đổi schema thì thêm `V4__...`.
+Cấu hình Spring: `spring.flyway.locations=classpath:db/migration`, `spring.jpa.hibernate.ddl-auto=validate`. Không sửa file đã chạy; thay đổi schema thì thêm file mới, bắt đầu từ `V5__...`.
 
 ### 2.3.2 Dữ liệu kho (20 kho, tổng sức chứa 5.950)
 
@@ -422,25 +427,30 @@ Mật khẩu lưu BCrypt cost 10 (`$2a$10$...`). Đây là mật khẩu môi tr�
 
 ![Screen flow](images/2.4-screen-flow.png)
 
+Mũi tên hai đầu (⇄) = đi tới màn hình/popup và quay về; nhãn ghi hành động đi ⇄ hành động về. Nét đứt = file tự tải khi có lỗi.
+
 ```mermaid
 flowchart TB
-    QR["Quét QR trên nhãn"] -->|"/orders/:code"| G{"Đã đăng nhập?"}
-    G -->|Chưa| S01
-    G -->|Rồi| S04
-    S01["SCR-01 Đăng nhập"] -->|"Đăng nhập OK"| S02
-    S01 -.->|"redirect sau login"| S04
-    S02["SCR-02 Danh sách đơn"] -->|"Tạo đơn"| S03["SCR-03 Tạo đơn"]
-    S03 -->|"Lưu OK / Hủy"| S02
-    S02 -->|"Import"| P01["POP-01 Import"] -->|"Đóng"| S02
-    P01 -.->|"Có lỗi"| F1[/"INB_ImportError_yyyyMMdd.xlsx"/]
-    S02 -->|"Điều phối"| D01["DLG-01 Xác nhận điều phối"] -->|"Kết quả"| S02
-    S02 -->|"Xuất nhãn ≤10 đơn"| F2[/"Labels_yyyyMMdd.xlsx"/]
-    S02 -->|"Bấm mã đơn"| S04["SCR-04 Chi tiết đơn"]
-    S04 -->|"Xác nhận giao hàng"| P02["POP-02 Xác nhận giao"] -->|"Confirm OK"| S04
-    S04 -->|"Quay lại"| S02
-    S02 <-->|"Menu"| S05["SCR-05 Báo cáo"]
-    S05 -->|"Xuất"| F3[/"Report01 / Report02 .xlsx"/]
-    S02 -->|"Đăng xuất"| S01
+    START(["Mở web"]):::term --> S01
+    QR(["Quét QR trên nhãn<br/>mở /orders/{mã}"]):::term --> G{{"Đã đăng nhập?"}}:::dec
+    G -- "Chưa: đăng nhập rồi<br/>quay lại (?redirect)" --> S01
+    S01["SCR-01 · Đăng nhập"]:::scr <-->|"Đăng nhập OK<br/>⇄ Đăng xuất / hết phiên"| S02
+    S02["SCR-02 · Danh sách đơn hàng"]:::scr
+    S02 <-->|"⑦ Tạo đơn ⇄ Lưu / Hủy"| S03["SCR-03 · Tạo đơn hàng"]:::scr
+    S02 <-->|"⑧ Import ⇄ Đóng"| P01["POP-01 · Import đơn"]:::pop
+    S02 <-->|"⑨ Điều phối ⇄ Đóng"| C1["DLG-01 · Xác nhận điều phối"]:::pop
+    S02 <-->|"Bấm mã đơn ⇄ ① Quay lại"| S05["SCR-04 · Chi tiết đơn hàng"]:::scr
+    S02 <-->|"Menu Báo cáo<br/>⇄ Menu Đơn hàng"| S06["SCR-05 · Báo cáo thống kê"]:::scr
+    G -- "Rồi" --> S05
+    S05 <-->|"② Xác nhận giao ⇄ Đóng"| P02["POP-02 · Xác nhận giao hàng"]:::pop
+    S02 -->|"⑩ Xuất nhãn ≤ 10 đơn"| F2[/"Labels_yyyyMMdd.xlsx"/]:::file
+    P01 -.->|"Có dòng lỗi"| F1[/"INB_ImportError_yyyyMMdd.xlsx"/]:::file
+    S06 -->|"⑥ Xuất Excel"| F3[/"Report01 / Report02<br/>_yyyyMMddHHmmss.xlsx"/]:::file
+    classDef term fill:#2f3b4c,stroke:#2f3b4c,color:#ffffff
+    classDef dec fill:#fff7e6,stroke:#e0a526,color:#3b2a05
+    classDef scr fill:#eef4fb,stroke:#6b9bd1,stroke-width:1.5px,color:#14325c
+    classDef pop fill:#fff7e6,stroke:#e0a526,stroke-width:1.5px,color:#3b2a05
+    classDef file fill:#e9f6ec,stroke:#3aa55a,color:#123d1e
 ```
 
 ### 2.4.3 Quy tắc điều hướng và trạng thái nút
@@ -471,7 +481,7 @@ flowchart TB
 | C-07 | **Header chung** (mọi màn trừ SCR-01): tên hệ thống, menu Đơn hàng / Báo cáo, mã kho đăng nhập, username + họ tên, nút Đăng xuất (xóa token, về SCR-01). |
 | C-08 | **Nút gửi request** bị khóa và hiện loading khi đang chờ phản hồi, tránh bấm nhiều lần. |
 | C-09 | **Lỗi hệ thống** (HTTP 5xx, mất kết nối): toast "SYSS-0002: Thất bại". Lỗi 401: về SCR-01 (NV-01). |
-| C-10 | **Flow màn hình.** Mỗi màn hình/popup có 1 flow vẽ sau bảng item (nguồn `docs/images/ui/flow/src/*.mmd`). Màu: xanh dương = thao tác người dùng · cam = gọi API · vàng = điều kiện · xanh lá = kết quả thành công · đỏ = lỗi (kèm mã SYSS). Số ① ② … trùng số item trên mockup. |
+| C-10 | **Flow màn hình.** Mỗi màn hình/popup có 1 flow vẽ sau bảng item (nguồn `docs/images/ui/flow/src/*.mmd`). Màu: xanh dương = thao tác người dùng · cam = gọi API · vàng = điều kiện · xanh lá = kết quả thành công · đỏ = lỗi (kèm mã SYSS) · nút viền xanh ↺ / ↻ = quay lại bước đã ghi hoặc gọi lại API (thay cho mũi tên vòng ngược để sơ đồ không có đường cắt nhau). Nhánh lỗi đặt bên trái, nhánh thành công bên phải. Số ① ② … trùng số item trên mockup. |
 
 ### 2.5.1 SCR-01 Đăng nhập (`/login`)
 
@@ -605,7 +615,7 @@ API: `GET /api/orders/{orderCode}` (thông tin + lịch sử).
 | 3 | Lý do giao thất bại | Combobox / mã LD | ✔ khi chọn "Thất bại" | LD1–LD5 | Chỉ hiện khi chọn "Giao hàng thất bại". Dữ liệu từ `GET /api/fail-reasons`, hiển thị `LDx – nội dung`. | Chưa chọn → SYSS-0011 |
 | 4 | Xác nhận | Button | | | Validate ②③ rồi mở hộp ⑥. | |
 | 5 | Hủy / ✕ | Button | | | Đóng popup, không lưu. | |
-| 6 | Hộp xác nhận | Confirm | | | Nội dung "Xác nhận giao hàng thành công?" hoặc "Xác nhận giao hàng thất bại?". Đồng ý thì `POST /api/orders/{code}/delivery` `{result, failReasonCode}`. Thành công: toast SYSS-0001, đóng popup, SCR-04 tải lại. | Đơn không tồn tại → SYSS-1100 · Trạng thái khác 1/3 (vd. vừa được người khác cập nhật) → SYSS-1101 |
+| 6 | Hộp xác nhận | Confirm | | | Nội dung "Xác nhận giao hàng thành công?" hoặc "Xác nhận giao hàng thất bại?". **Bỏ qua mọi lần bấm trong 0,5 giây đầu** sau khi hộp hiện (hộp hiện đè lên nút ④, bấm đúp ④ thì lần bấm thứ hai rơi đúng vào "Đồng ý"). Không thì quay về popup, giữ lựa chọn. Đồng ý thì `POST /api/orders/{code}/delivery` `{result, failReasonCode}`, đang gửi thì không cho đóng popup (C-08). Thành công: toast SYSS-0001, đóng popup, SCR-04 tải lại. Lỗi field (400 + `errors[]`): hiện dưới field, giữ popup. Lỗi khác (404, 409, 5xx, mất mạng): báo lỗi, **đóng popup và tải lại đơn**, vì đơn đã khác lúc mở popup hoặc BE có thể đã ghi xong (gửi lại "thất bại" sẽ bị tính 2 lần). | 400 → lỗi dưới field · Đơn không tồn tại → SYSS-1100 · Trạng thái khác 1/3 (vd. vừa được người khác cập nhật) → SYSS-1101 · 5xx / mất mạng → SYSS-0002 |
 
 **Flow xử lý từng action**
 
@@ -1209,32 +1219,33 @@ Validate bằng Bean Validation với message key là mã lỗi, ví dụ `@NotB
 
 | Function | Transaction | Khóa |
 |---|---|---|
-| F-01, F-02, F-06, F-07, F-10 | `@Transactional(readOnly = true)` | Không |
+| F-01, F-02, F-07, F-10 | `@Transactional(readOnly = true)` | Không |
+| F-06 Chi tiết đơn | `@Transactional(readOnly = true, isolation = REPEATABLE_READ)` | Không |
 | F-03 Tạo đơn | 1 transaction | Dòng `order_sequence` của ngày (do UPSERT) đến khi commit |
 | F-04 Import | Validate ngoài transaction; lưu trong 1 transaction | Như F-03 |
 | F-05 Điều phối | 1 transaction / lượt (T1) + log `REQUIRES_NEW` | Advisory `WMS_DISPATCH` → các đơn (`FOR UPDATE SKIP LOCKED`) → các kho (`FOR NO KEY UPDATE`, theo id) |
 | F-08 Xác nhận giao | 1 transaction | Đơn (`FOR UPDATE`) → kho (`FOR NO KEY UPDATE`) |
 | F-09 Hoàn hàng | 1 transaction / lượt (T1), gửi mail sau commit | Advisory `WMS_RETURN` → các đơn (`FOR UPDATE SKIP LOCKED`) → các kho (`FOR NO KEY UPDATE`, theo id) |
 
-- Isolation mặc định **READ COMMITTED** của PostgreSQL; tính đúng đắn dựa vào khóa dòng, không cần SERIALIZABLE.
+- Isolation mặc định **READ COMMITTED** của PostgreSQL; tính đúng đắn dựa vào khóa dòng, không cần SERIALIZABLE. Riêng **F-06** đọc bằng **REPEATABLE READ** (xem 2.7.6).
 - **Thứ tự khóa cố định:** advisory lock → dòng `orders` → dòng `warehouse` (id tăng dần). Mọi function theo cùng thứ tự nên không xảy ra deadlock.
 - **Dòng `warehouse` luôn khóa bằng `FOR NO KEY UPDATE`, không dùng `FOR UPDATE`.** Khóa ngoại `orders.warehouse_id` và `order_history.warehouse_id` làm mỗi lần UPDATE/INSERT đơn hoặc lịch sử giữ khóa `KEY SHARE` trên dòng kho. `FOR UPDATE` xung đột với `KEY SHARE`, nên 2 transaction cùng đụng 1 kho (ví dụ F-08 và BATCH-01) chờ nhau và PostgreSQL báo `deadlock detected` (đã tái hiện bằng test ở bước Coding). `FOR NO KEY UPDATE` không xung đột với `KEY SHARE` nhưng vẫn chặn 2 transaction cùng sửa `available`, nên vẫn giữ được AD-04. Câu UPDATE không đổi khóa chính nên PostgreSQL cũng chỉ lấy khóa mức này.
 - Dòng `orders` vẫn khóa bằng `FOR UPDATE` (Q-DV-1) và `FOR UPDATE SKIP LOCKED` (Q-DP-2, Q-RT-1).
 - Mọi `RuntimeException` trong transaction → rollback toàn bộ (đơn, lịch sử, số chỗ kho).
 - Log: mỗi request ghi `username`, API, thời gian xử lý; batch ghi `batch_log` + log INFO tóm tắt; mail lỗi log WARN kèm mã đơn.
 
-**Quy ước sequence diagram** (áp dụng cho F-01 → F-10 và sơ đồ luồng request ở 2.1.1; nguồn `docs/images/dd/src/*.mmd`)
+**Quy ước sequence diagram** (áp dụng cho F-01 → F-10, sơ đồ luồng request ở 2.1.1 và BATCH-01/02 ở 2.8, 2.9; nguồn `docs/images/dd/src/*.mmd`)
 
 | # | Quy ước |
 |---|---|
 | SD-01 | **Thành phần (participant).** `User` (actor) → `FE (SCR-xx / POP-xx)` → Controller → Service → thành phần dùng chung → `PostgreSQL`. Tên class đúng như cấu trúc source 2.1.4. Batch bắt đầu từ `DispatchJob` / `ReturnJob`. |
-| SD-02 | **Mũi tên.** Chỉ dùng 2 loại: nét liền `->>` là gọi hàm / gửi request / chạy SQL; nét đứt `-->>` là trả kết quả / response / ném exception. Xử lý nội bộ vẽ mũi tên quay về chính nó. Câu SQL INSERT/UPDATE không vẽ mũi tên trả về; SELECT luôn có mũi tên trả về kèm tên kết quả. |
+| SD-02 | **Mũi tên.** Chỉ dùng 2 loại: nét liền `->>` là gọi hàm / gửi request / chạy SQL; nét đứt `-->>` là trả kết quả / response / ném exception. Xử lý nội bộ (validate, tính toán, gán biến) ghi bằng note vàng bên phải lifeline của thành phần đó, không vẽ mũi tên tự gọi (tránh nhãn chồng lên số bước). Câu SQL INSERT/UPDATE không vẽ mũi tên trả về; SELECT luôn có mũi tên trả về kèm tên kết quả. |
 | SD-03 | **Nội dung message.** Gọi hàm: `method(tham số)`. Request: `METHOD /đường-dẫn {body}`. SQL: mã câu SQL ở 2.7/2.8/2.9 (Q-xx) + mô tả ngắn. Response: `<HTTP> <mã>`, ví dụ `200 SYSS-0001 + data`, `404 SYSS-1100`. |
 | SD-04 | **Biểu thức điều kiện** của `alt` / `else` / `opt` / `loop` viết dạng `biến toán_tử giá_trị`, dùng `=`, `≠`, `>`, `≥`, `∈`, `∉`, `∅`, `∧`, `∨`; tên biến theo code (`errors`, `order`, `status`, `locked`). Mỗi `alt` phủ đủ mọi trường hợp: nhánh `else` cuối ghi điều kiện ngược lại (không ghi chung chung "Hợp lệ"). Nhánh lỗi đặt trước, nhánh thành công đặt cuối. |
 | SD-05 | **Thứ tự kiểm tra** giống nhau ở mọi API: FE `validate(form)` → Controller `@Valid` (lỗi → `400 SYSS-0002 + errors[]`) → Service kiểm tra nghiệp vụ. |
 | SD-06 | **Lỗi nghiệp vụ.** Service `throw BusinessException(mã)` → Controller trả `<HTTP> <mã>` (qua `GlobalExceptionHandler`) → FE hiển thị cho User. Mọi nhánh kết thúc ở User (hoặc ở Job với batch). |
 | SD-07 | **Transaction** ghi bằng note trên Service và PostgreSQL: `BEGIN` / `COMMIT` / `ROLLBACK`; đọc dữ liệu: `BEGIN (readOnly)` … `END`. Batch dùng `T1` cho transaction chính. |
-| SD-08 | Mọi sơ đồ đánh số bước (`autonumber`). Số ① ② … trong message là số item trên mockup ở 2.5. |
+| SD-08 | Mọi sơ đồ đánh số bước (`autonumber`), số đặt ở đầu mũi tên phía bên gửi. Số ① ② … trong message là số item trên mockup ở 2.5. Khung `alt` / `opt` / `loop` vẽ nét liền, điều kiện in đậm ngay cạnh nhãn khung. |
 
 ### 2.7.1 F-01 Đăng nhập
 
@@ -1377,6 +1388,8 @@ Thuật toán chọn kho và hàm Haversine (`WarehouseSelector.distanceKm`, có
 1. `orderCode` sai định dạng `^DH-\d{6}-\d{5}$` → 404 **SYSS-1100** (không truy vấn DB).
 2. Q-DT-1. Không có → 404 **SYSS-1100**.
 3. Q-DT-2 lấy lịch sử, mới nhất trước.
+
+Transaction `readOnly`, isolation **REPEATABLE READ**: Q-DT-1 và Q-DT-2 là 2 câu SQL. Ở mức mặc định READ COMMITTED, nếu F-08 hoặc batch commit giữa 2 câu thì trạng thái đơn (đọc trước) và lịch sử (đọc sau) không khớp nhau, ví dụ trạng thái 1 nhưng lịch sử đã có dòng giao thất bại. REPEATABLE READ dùng 1 snapshot cho cả 2 câu nên luôn khớp; transaction chỉ đọc nên không phát sinh lỗi serialization.
 4. `canConfirmDelivery` = `status ∈ {1, 3}`.
 
 ```sql
@@ -1425,7 +1438,7 @@ Vị trí ô trên nhãn: xem 2.10.4.
 **Xử lý** (1 transaction)
 
 1. Validate `DeliveryRequest`: thiếu `result` → SYSS-0011; `FAILED` mà thiếu `failReasonCode` → SYSS-0011; mã lý do không có trong `fail_reason` → SYSS-0005. `SUCCESS` thì bỏ qua `failReasonCode`.
-2. `now` = `Clock.now()`. Q-DV-1 khóa dòng đơn. Không có → 404 **SYSS-1100**.
+2. Q-DV-1 khóa dòng đơn. Không có → 404 **SYSS-1100**. **Có khóa rồi mới lấy** `now` = `Clock.now()`: nếu lấy `now` trước rồi phải chờ transaction khác (F-08 của người khác, BATCH-02) nhả khóa, lần giao ghi sau sẽ có `delivered_at` / `performed_at` sớm hơn lần ghi trước và lịch sử bị đảo thứ tự.
 3. `status ∉ {1, 3}` → 409 **SYSS-1101** (kiểm tra **sau khi khóa**, nên nếu BATCH-02 vừa chuyển đơn sang 4 thì người dùng nhận đúng lỗi này).
 4. Q-DV-2: `SUCCESS` → status 2; `FAILED` → status 3, `fail_count + 1`. `delivered_at` = `now` cho cả hai.
 5. `OrderHistoryWriter`: status mới, `warehouse_id` của đơn, lý do (chỉ khi 3), username, `now`.
@@ -1572,7 +1585,7 @@ public class DispatchJob {                       // đặt ở class: enabled = 
 
 ![Luồng BATCH-01](images/b8/b8-flow.png)
 
-Ký hiệu flow chart (dùng chung cho 2.8.3 và 2.9.3): hình bo tròn màu đậm = **Bắt đầu / Kết thúc** (mỗi sơ đồ có đúng 1 điểm bắt đầu và 1 điểm kết thúc) · hình chữ nhật = thao tác, đánh số trùng cột **Bước** của bảng bên dưới · hình thoi = điều kiện, mỗi nhánh ghi rõ giá trị · xanh lá = kết thúc thành công · đỏ = nhánh bỏ qua / lỗi · nét đứt = exception. Nguồn: `docs/images/b8/src/b8-flow.mmd`, `docs/images/b9/src/b9-flow.mmd`.
+Ký hiệu flow chart (dùng chung cho 2.8.3 và 2.9.3): hình bo tròn màu đậm = **Bắt đầu / Kết thúc** (mỗi sơ đồ có đúng 1 điểm bắt đầu và 1 điểm kết thúc) · hình chữ nhật = thao tác, đánh số trùng cột **Bước** của bảng bên dưới · hình thoi = điều kiện, mỗi nhánh ghi rõ giá trị · xanh lá = kết thúc thành công · đỏ = nhánh bỏ qua / lỗi · khung nét đứt = các bước chạy trong transaction T1, mũi tên nét đứt đi ra từ khung = exception ở bất kỳ bước nào trong khung · nút viền xanh ↻ = quay lại bước đã ghi (thay cho mũi tên vòng ngược). Nguồn: `docs/images/b8/src/b8-flow.mmd`, `docs/images/b9/src/b9-flow.mmd`.
 
 | Bước | Xử lý | SQL / thành phần |
 |---|---|---|

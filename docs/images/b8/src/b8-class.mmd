@@ -27,7 +27,7 @@ classDiagram
       +release(whId, n)
     }
     class OrderHistoryWriter {
-      +writeAll(List~History~)
+      +write(order, status, warehouse, reason, performer, at)
     }
     class DispatchProperties {
       cron, batchSize=100, enabled

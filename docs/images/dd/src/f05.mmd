@@ -10,13 +10,13 @@ sequenceDiagram
     participant L as BatchLogService
     participant DB as PostgreSQL
     alt trigger = SCHEDULE
-        J->>S: run(SCHEDULE, "system") theo cron 0 */20 * * * *
+        J->>S: run(SCHEDULE, "system")<br/>theo cron 0 */20 * * * *
     else trigger = MANUAL
-        C->>S: run(MANUAL, username) khi User đồng ý ở DLG-01
+        C->>S: run(MANUAL, username)<br/>khi User đồng ý ở DLG-01
     end
     Note over S,DB: BEGIN T1
     S->>K: tryLock("WMS_DISPATCH")
-    K->>DB: Q-DP-1 SELECT pg_try_advisory_xact_lock
+    K->>DB: Q-DP-1 SELECT<br/>pg_try_advisory_xact_lock
     DB-->>K: locked
     K-->>S: locked
     alt locked = false
@@ -29,31 +29,31 @@ sequenceDiagram
         end
     else locked = true
         S->>L: start(MANUAL / SCHEDULE) → RUNNING
-        S->>DB: Q-DP-2 SELECT ≤ 100 đơn status 0 ∧ created_at ≤ runAt FOR UPDATE SKIP LOCKED
+        S->>DB: Q-DP-2 SELECT ≤ 100 đơn<br/>status 0 ∧ created_at ≤ runAt<br/>FOR UPDATE SKIP LOCKED
         DB-->>S: orders
         S->>DB: Q-DP-3 SELECT 20 kho
         DB-->>S: warehouses (available)
         loop mỗi order trong orders, cũ nhất trước
             S->>WS: select(order, free)
-            WS-->>S: kho gần BNH nhất có free > 0, hoặc null
+            WS-->>S: kho gần BNH nhất có free > 0,<br/>hoặc null
             alt kho ≠ null
-                S->>DB: Q-DP-4 UPDATE orders status 1, warehouse_id, stored_at = runAt
-                S->>H: write(order, status 1, kho, performer)
+                S->>DB: Q-DP-4 UPDATE orders status 1,<br/>warehouse_id, stored_at = runAt
+                S->>H: write(order, status 1,<br/>kho, performer)
                 H->>DB: Q-DP-4b INSERT order_history
-                S->>S: free[kho] -= 1, n[kho] += 1
+                Note right of S: free[kho] -= 1, n[kho] += 1
             else kho = null
-                S->>S: skipped += 1 (đơn giữ status 0)
+                Note right of S: skipped += 1 (đơn giữ status 0)
             end
         end
         loop mỗi kho có n[kho] > 0, id tăng dần
             S->>W: reserve(whId, n)
-            W->>DB: Q-DP-5 FOR NO KEY UPDATE kho, available −= n
+            W->>DB: Q-DP-5 FOR NO KEY UPDATE kho,<br/>available −= n
         end
         Note over S,DB: COMMIT T1 (nhả advisory lock)
-        S->>L: finish(SUCCESS, total, assigned, skipped)
+        S->>L: finish(SUCCESS, total,<br/>assigned, skipped)
         alt trigger = SCHEDULE
-            S-->>J: Optional.of(DispatchResult), kết thúc
+            S-->>J: Optional.of(DispatchResult),<br/>kết thúc
         else trigger = MANUAL
-            S-->>C: Optional.of(DispatchResult) → 200 SYSS-0001
+            S-->>C: Optional.of(DispatchResult)<br/>→ 200 SYSS-0001
         end
     end

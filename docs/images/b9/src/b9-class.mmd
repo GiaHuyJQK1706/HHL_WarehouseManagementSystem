@@ -1,31 +1,54 @@
 classDiagram
     direction LR
     class ReturnJob {
-      +run() @Scheduled cron 0 0 10-22 * * *
+      <<@ConditionalOnProperty enabled>>
+      +run() «@Scheduled cron»
     }
     class ReturnService {
-      +run(trigger, performer) ReturnResult
+      +run(TriggerType, String performer) ReturnResult
       -processInTx(runAt) List~ReturnedOrder~
     }
-    class BatchLockService { +tryLock(key) boolean }
-    class OrderHistoryWriter { +writeBatch(list) }
-    class WarehouseCapacityService { +release(whId, n) }
+    class BatchLockService {
+      +tryLock(String key) boolean
+    }
+    class OrderHistoryWriter {
+      +write(order, status, warehouse, reason, performer, at)
+    }
+    class WarehouseCapacityService {
+      +reserve(whId, n)
+      +release(whId, n)
+    }
     class ReturnMailSender {
       +sendAll(orders) MailSummary
       -render(order, kind) Mail
     }
-    class MailTemplateRenderer { +render(template, vars) String }
-    class MailGateway { <<interface>> +send(Mail) }
-    class SmtpMailGateway { JavaMailSender }
-    class BatchLogService { +start() +finish() +fail() }
-    class ReturnProperties { cron, zone, batchSize, lockKey, mailFrom, smtpDownThreshold }
+    class MailTemplateRenderer {
+      +render(template, vars) String
+    }
+    class MailGateway {
+      <<interface>>
+      +send(Mail)
+    }
+    class SmtpMailGateway {
+      -JavaMailSender mailSender
+      +send(Mail)
+    }
+    class BatchLogService {
+      +start(job, trigger, by) long
+      +finish(id, status, counts, msg)
+      +skipped(job, trigger, by)
+    }
+    class ReturnProperties {
+      cron, zone, batchSize=100, enabled
+      mailFrom, smtpDownThreshold=3
+    }
     ReturnJob --> ReturnService
     ReturnService --> BatchLockService
     ReturnService --> OrderHistoryWriter
     ReturnService --> WarehouseCapacityService
     ReturnService --> ReturnMailSender
     ReturnService --> BatchLogService
-    ReturnService --> ReturnProperties
+    ReturnService ..> ReturnProperties
     ReturnMailSender --> MailTemplateRenderer
     ReturnMailSender --> MailGateway
     SmtpMailGateway ..|> MailGateway

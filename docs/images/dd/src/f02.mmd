@@ -6,21 +6,21 @@ sequenceDiagram
     participant S as OrderService
     participant DB as PostgreSQL
     U->>FE: Nhập ①–④, bấm ⑤ Tìm kiếm
-    FE->>FE: validate(form) theo C-01
+    Note right of FE: validate(form) theo C-01
     alt fieldErrors ≠ ∅
         FE-->>U: Lỗi dưới field (SYSS-0003 / 0004)
     else fieldErrors = ∅
-        FE->>C: GET /api/orders?orderCode&phone&statuses&warehouseCodes&page&size
-        C->>C: @Valid OrderSearchRequest
+        FE->>C: GET /api/orders?orderCode&phone<br/>&statuses&warehouseCodes&page&size
+        Note right of C: @Valid OrderSearchRequest
         alt errors ≠ ∅
             C-->>FE: 400 SYSS-0002 + errors[]
             FE-->>U: Lỗi dưới field
         else errors = ∅
             C->>S: search(criteria, page, size)
             Note over S,DB: BEGIN (readOnly)
-            S->>DB: Q-LS-1 SELECT count(*) WHERE điều kiện động
+            S->>DB: Q-LS-1 SELECT count(*)<br/>WHERE điều kiện động
             DB-->>S: totalItems
-            S->>DB: Q-LS-2 SELECT … ORDER BY created_at DESC, id DESC LIMIT/OFFSET
+            S->>DB: Q-LS-2 SELECT … ORDER BY<br/>created_at DESC, id DESC<br/>LIMIT / OFFSET
             DB-->>S: rows
             Note over S,DB: END
             S-->>C: PageResponse<OrderListItem>

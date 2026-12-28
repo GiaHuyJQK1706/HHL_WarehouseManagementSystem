@@ -1,20 +1,25 @@
 flowchart TB
     S(["SCR-02: bấm ⑧ Import"]):::u --> P["Mở POP-01"]:::fe
     P --> ACT{{"Hành động"}}:::dec
-    ACT -- "① Tải file mẫu" --> T["GET /api/orders/import/template"]:::api --> TF(["Tải INB_ImportData.xlsx"]):::ok
-    ACT -- "② Chọn / kéo thả file" --> V{{"FE: đuôi .xlsx, ≤ 5 MB?"}}:::dec
-    V -- "Sai" --> E1["SYSS-0012 / SYSS-0010"]:::err --> P
+    ACT -- "① Tải file mẫu" --> T["GET /api/orders/import/template"]:::api
+    T --> TF(["Tải INB_ImportData.xlsx"]):::ok
+    ACT -- "② Chọn / kéo thả file" --> V{{"FE: đuôi .xlsx<br/>và ≤ 5 MB?"}}:::dec
+    V -- "Sai" --> E1["SYSS-0012 / SYSS-0010"]:::err
+    E1 --> BK1(["↺ Chọn file khác ②"]):::back
     V -- "Đúng" --> F["Hiện tên + dung lượng, bật ③"]:::u
-    F --> A["Bấm ③ Import → POST /api/orders/import (multipart)"]:::api
+    F --> A["Bấm ③ Import<br/>POST /api/orders/import (multipart)"]:::api
     A --> R{{"Kết quả BE"}}:::dec
-    R -- "400 SYSS-0012 / 0010<br/>(sai mẫu, > 1.000 dòng)" --> E2["Alert lỗi, không lưu"]:::err --> P
-    R -- "422 + file lỗi" --> E3["④ Alert: có X/Y dòng lỗi, không lưu đơn nào<br/>Tự tải INB_ImportError_yyyyMMdd.xlsx"]:::err --> FIX["Sửa file theo cột Thông tin lỗi"]:::u --> F
+    R -- "400 SYSS-0012 / 0010" --> E2["Alert: sai mẫu hoặc > 1.000 dòng<br/>không lưu đơn nào"]:::err
+    R -- "422 + file lỗi" --> E3["④ Alert: có X/Y dòng lỗi, không lưu<br/>Tự tải INB_ImportError_yyyyMMdd.xlsx"]:::err
+    R -- "5xx / mất mạng" --> E4["Toast SYSS-0002"]:::err
+    E2 & E3 & E4 --> BK2(["↺ Sửa file, chọn lại ②"]):::back
     R -- "200" --> OK["⑤ Import thành công N đơn hàng"]:::ok
-    OK --> C["Đóng popup"]:::u --> RL(["SCR-02 tìm lại"]):::ok
+    OK --> RL(["Đóng popup, SCR-02 tìm lại"]):::ok
     ACT -- "Đóng ✕" --> CL(["Về SCR-02, không đổi dữ liệu"]):::fe
     classDef u fill:#e8f0fb,stroke:#3b6db3,color:#14325c
-    classDef fe fill:#f4f4f1,stroke:#9a978e
-    classDef api fill:#fff3e0,stroke:#e08a1e
-    classDef ok fill:#e9f6ec,stroke:#3aa55a
-    classDef err fill:#fdecec,stroke:#c53030
-    classDef dec fill:#fff7e6,stroke:#e0a526
+    classDef fe fill:#f4f4f1,stroke:#9a978e,color:#2b2b2b
+    classDef api fill:#fff3e0,stroke:#e08a1e,color:#4a2c05
+    classDef ok fill:#e9f6ec,stroke:#3aa55a,color:#123d1e
+    classDef err fill:#fdecec,stroke:#c53030,color:#5c1111
+    classDef dec fill:#fff7e6,stroke:#e0a526,color:#3b2a05
+    classDef back fill:#f7faff,stroke:#3b6db3,stroke-width:1.5px,color:#1f4e8c

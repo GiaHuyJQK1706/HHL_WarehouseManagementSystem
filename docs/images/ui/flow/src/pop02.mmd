@@ -1,22 +1,25 @@
 flowchart TB
-    S(["SCR-04: bấm ② Xác nhận giao hàng"]):::u --> O["Mở POP-02: ① đồng hồ chạy<br/>GET /api/fail-reasons (LD1–LD5)"]:::api
-    O --> K["Chọn ② Thành công / Thất bại<br/>(nếu Thất bại: hiện ③, chọn lý do LDx)"]:::u
-    K --> X["Bấm ④ Xác nhận"]:::u
-    X --> V{{"FE: đã chọn ② (và ③ nếu thất bại)?"}}:::dec
+    S(["SCR-04: bấm ② Xác nhận giao hàng"]):::u --> O["Mở POP-02: ① đồng hồ chạy<br/>GET /api/fail-reasons (LD1 – LD5)"]:::api
+    O --> K["Chọn ② Thành công / Thất bại<br/>(Thất bại: hiện ③, chọn lý do LDx)"]:::u
+    K --> ACT{{"Hành động"}}:::dec
+    ACT -- "⑤ Hủy / ✕" --> CL(["Đóng, không lưu"]):::fe
+    ACT -- "④ Xác nhận" --> V{{"FE: đã chọn ②<br/>(và ③ nếu Thất bại)?"}}:::dec
     V -- "Thiếu" --> E1["SYSS-0011 dưới field"]:::err
-    E1 -.-> K
-    V -- "Đủ" --> C{{"⑥ Xác nhận giao hàng thành công / thất bại?"}}:::dec
-    C -. "Không" .-> K
+    E1 --> BK1(["↺ Chọn lại ② ③"]):::back
+    V -- "Đủ" --> G["Mở hộp ⑥, bỏ qua mọi lần bấm<br/>trong 0,5 giây đầu (chống bấm đúp)"]:::fe
+    G --> C{{"⑥ Xác nhận giao hàng<br/>thành công / thất bại?"}}:::dec
+    C -- "Không" --> BK2(["↺ Về popup, giữ lựa chọn"]):::back
     C -- "Đồng ý" --> A["POST /api/orders/{mã}/delivery<br/>{result, failReasonCode}"]:::api
-    A -- "200" --> OK["Toast SYSS-0001, đóng popup"]:::ok
-    A -- "409 SYSS-1101<br/>(đơn vừa bị đổi trạng thái)" --> E2["Alert, đóng popup"]:::err
-    A -- "404 SYSS-1100" --> E3["Alert"]:::err
-    OK --> RL(["SCR-04 tải lại: trạng thái mới, thêm 1 dòng lịch sử"]):::ok
-    E2 --> RL
-    S2(["⑤ Hủy / ✕"]):::u --> CL(["Đóng, không lưu"]):::fe
+    A --> R{{"Kết quả BE"}}:::dec
+    R -- "400 + errors[]" --> E5["Lỗi dưới field, giữ popup"]:::err
+    E5 --> BK3(["↺ Chọn lại ② ③"]):::back
+    R -- "404 SYSS-1100<br/>409 SYSS-1101<br/>5xx / mất mạng" --> E2["Alert mã lỗi, đóng popup<br/>(5xx: BE có thể đã ghi xong)"]:::err
+    R -- "200" --> OK["Toast SYSS-0001, đóng popup"]:::ok
+    E2 & OK --> RL(["SCR-04 tải lại đơn:<br/>trạng thái và lịch sử mới nhất"]):::ok
     classDef u fill:#e8f0fb,stroke:#3b6db3,color:#14325c
-    classDef fe fill:#f4f4f1,stroke:#9a978e
-    classDef api fill:#fff3e0,stroke:#e08a1e
-    classDef ok fill:#e9f6ec,stroke:#3aa55a
-    classDef err fill:#fdecec,stroke:#c53030
-    classDef dec fill:#fff7e6,stroke:#e0a526
+    classDef fe fill:#f4f4f1,stroke:#9a978e,color:#2b2b2b
+    classDef api fill:#fff3e0,stroke:#e08a1e,color:#4a2c05
+    classDef ok fill:#e9f6ec,stroke:#3aa55a,color:#123d1e
+    classDef err fill:#fdecec,stroke:#c53030,color:#5c1111
+    classDef dec fill:#fff7e6,stroke:#e0a526,color:#3b2a05
+    classDef back fill:#f7faff,stroke:#3b6db3,stroke-width:1.5px,color:#1f4e8c
