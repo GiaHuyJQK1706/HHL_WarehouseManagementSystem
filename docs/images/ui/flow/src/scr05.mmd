@@ -1,22 +1,25 @@
 flowchart TB
     S(["Mở /reports"]):::fe --> L["GET /api/warehouses<br/>⑤ mặc định = kho đăng nhập, ② = Ngày"]:::api
     L --> T["Chọn ① tab Report01 / Report02"]:::u
-    T --> K["Chọn ② Ngày / Tháng<br/>(đổi kiểu thì xóa ③④)"]:::u --> D["Chọn ③ Từ, ④ Đến, ⑤ kho (1–10)"]:::u
+    T --> K["Chọn ② Ngày / Tháng<br/>(đổi kiểu thì xóa ③ ④)"]:::u
+    K --> D["Chọn ③ Từ, ④ Đến, ⑤ kho (1 – 10)"]:::u
     D --> ACT{{"Hành động"}}:::dec
-    ACT -- "⑦ Xóa điều kiện" --> RS["Trả ②–⑤ về mặc định"]:::u --> K
+    ACT -- "⑦ Xóa điều kiện" --> RS["Trả ② – ⑤ về mặc định"]:::u
+    RS --> BK0(["↺ Chọn lại ② – ⑤"]):::back
     ACT -- "⑥ Xuất Excel" --> V{{"FE validate"}}:::dec
-    V -- "③ trống" --> E1["SYSS-0008"]:::err --> D
-    V -- "④ trống" --> E2["SYSS-0009"]:::err --> D
-    V -- "Từ > Đến" --> E3["SYSS-0013"]:::err --> D
-    V -- "Đến − Từ > 15 ngày (Q-09)<br/>/ > 12 tháng (Q-16), > 10 kho" --> E4["SYSS-0010"]:::err --> D
-    V -- "⑤ trống" --> E5["SYSS-0011"]:::err --> D
+    V -- "Sai" --> E1["Lỗi dưới field:<br/>③ trống → SYSS-0008 · ④ trống → SYSS-0009<br/>Từ > Đến → SYSS-0013 · ⑤ trống → SYSS-0011<br/>Đến − Từ > 15 ngày (Q-09) / > 12 tháng (Q-16)<br/>hoặc > 10 kho → SYSS-0010"]:::err
+    E1 --> BK1(["↺ Sửa ③ ④ ⑤"]):::back
     V -- "Hợp lệ" --> A{{"Tab đang chọn"}}:::dec
-    A -- "Report01" --> A1["POST /api/reports/01"]:::api --> F1(["Tải Report01_yyyyMMddHHmmss.xlsx"]):::ok
-    A -- "Report02" --> A2["POST /api/reports/02"]:::api --> F2(["Tải Report02_yyyyMMddHHmmss.xlsx<br/>(mỗi kho 1 sheet)"]):::ok
-    A1 & A2 -. "400 / 5xx" .-> E6["Alert mã SYSS từ BE"]:::err
+    A -- "Report01" --> A1["POST /api/reports/01"]:::api
+    A -- "Report02" --> A2["POST /api/reports/02"]:::api
+    A1 & A2 --> R{{"Kết quả BE"}}:::dec
+    R -- "400 / 5xx" --> E6["Alert mã SYSS từ BE"]:::err
+    E6 --> BK2(["↺ Sửa điều kiện"]):::back
+    R -- "200" --> F(["Tải Report0x_yyyyMMddHHmmss.xlsx<br/>(Report02: mỗi kho 1 sheet)"]):::ok
     classDef u fill:#e8f0fb,stroke:#3b6db3,color:#14325c
-    classDef fe fill:#f4f4f1,stroke:#9a978e
-    classDef api fill:#fff3e0,stroke:#e08a1e
-    classDef ok fill:#e9f6ec,stroke:#3aa55a
-    classDef err fill:#fdecec,stroke:#c53030
-    classDef dec fill:#fff7e6,stroke:#e0a526
+    classDef fe fill:#f4f4f1,stroke:#9a978e,color:#2b2b2b
+    classDef api fill:#fff3e0,stroke:#e08a1e,color:#4a2c05
+    classDef ok fill:#e9f6ec,stroke:#3aa55a,color:#123d1e
+    classDef err fill:#fdecec,stroke:#c53030,color:#5c1111
+    classDef dec fill:#fff7e6,stroke:#e0a526,color:#3b2a05
+    classDef back fill:#f7faff,stroke:#3b6db3,stroke-width:1.5px,color:#1f4e8c

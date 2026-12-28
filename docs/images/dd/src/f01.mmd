@@ -6,36 +6,36 @@ sequenceDiagram
     participant S as AuthService
     participant DB as PostgreSQL
     U->>FE: Nhập ①②③, bấm Đăng nhập
-    FE->>FE: validate(form) theo C-01
+    Note right of FE: validate(form) theo C-01
     alt fieldErrors ≠ ∅
         FE-->>U: Lỗi dưới field (SYSS-0011 / 0003)
     else fieldErrors = ∅
-        FE->>C: POST /api/auth/login {username, password, warehouseCode}
-        C->>C: @Valid LoginRequest
+        FE->>C: POST /api/auth/login<br/>{username, password, warehouseCode}
+        Note right of C: @Valid LoginRequest
         alt errors ≠ ∅
             C-->>FE: 400 SYSS-0002 + errors[]
             FE-->>U: Lỗi dưới field
         else errors = ∅
             C->>S: login(req)
             Note over S,DB: BEGIN (readOnly)
-            S->>DB: Q-LG-1 SELECT users WHERE username = ?
+            S->>DB: Q-LG-1 SELECT users<br/>WHERE username = ?
             DB-->>S: user
             alt user = null
                 S-->>C: throw BusinessException(SYSS-2000)
                 C-->>FE: 401 SYSS-2000
                 FE-->>U: Alert ⑤ SYSS-2000
             else user ≠ null
-                S->>DB: Q-LG-2 SELECT kho của user (user_warehouse ⨝ warehouse)
+                S->>DB: Q-LG-2 SELECT kho của user<br/>(user_warehouse ⨝ warehouse)
                 DB-->>S: managedWarehouses
                 alt !BCrypt.matches(password) ∨ warehouseCode ∉ managedWarehouses
                     S-->>C: throw BusinessException(SYSS-2001)
                     C-->>FE: 401 SYSS-2001
                     FE-->>U: Alert ⑤ SYSS-2001
-                else mật khẩu đúng ∧ warehouseCode ∈ managedWarehouses
-                    S->>S: JwtEncoder.encode(sub, uid, wh, exp = now + 8h)
+                else BCrypt.matches(password) ∧ warehouseCode ∈ managedWarehouses
+                    Note right of S: JwtEncoder.encode(sub, uid, wh,<br/>exp = now + 8h)
                     S-->>C: LoginResponse
                     C-->>FE: 200 SYSS-0001 + data
-                    FE->>FE: Lưu token (Pinia + sessionStorage)
+                    Note right of FE: Lưu token (Pinia + sessionStorage)
                     FE-->>U: Mở ?redirect hoặc SCR-02
                 end
             end

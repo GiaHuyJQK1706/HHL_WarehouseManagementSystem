@@ -8,12 +8,12 @@ sequenceDiagram
     participant H as OrderHistoryWriter
     participant W as WarehouseCapacityService
     participant DB as PostgreSQL
-    J->>S: run(SCHEDULE, "system") theo cron 0 */20 * * * *
-    S->>S: Bước 1. runAt = Clock.now()
+    J->>S: run(SCHEDULE, "system")<br/>theo cron 0 */20 * * * *
+    Note right of S: Bước 1. runAt = Clock.now()
     Note over S,DB: BEGIN T1 (TransactionTemplate)
-    S->>DB: SET LOCAL lock_timeout = 5s, statement_timeout = 60s
+    S->>DB: SET LOCAL lock_timeout = 5s,<br/>statement_timeout = 60s
     S->>K: Bước 2. tryLock("WMS_DISPATCH")
-    K->>DB: Q-DP-1 SELECT pg_try_advisory_xact_lock
+    K->>DB: Q-DP-1 SELECT<br/>pg_try_advisory_xact_lock
     DB-->>K: locked
     K-->>S: locked
     alt locked = false
@@ -21,36 +21,36 @@ sequenceDiagram
         S->>L: finish(SKIPPED)
         S-->>J: Optional.empty(), kết thúc
     else locked = true
-        S->>L: Bước 3. start(SCHEDULE) → RUNNING (REQUIRES_NEW)
+        S->>L: Bước 3. start(SCHEDULE)<br/>→ RUNNING (REQUIRES_NEW)
         L-->>S: batchLogId
-        S->>DB: Bước 4. Q-DP-2 SELECT ≤ 100 đơn status 0 ∧ created_at ≤ runAt FOR UPDATE SKIP LOCKED
+        S->>DB: Bước 4. Q-DP-2 SELECT ≤ 100 đơn<br/>status 0 ∧ created_at ≤ runAt<br/>FOR UPDATE SKIP LOCKED
         DB-->>S: orders
         opt orders ≠ ∅
-            S->>DB: Bước 5. Q-DP-3 SELECT 20 kho (không khóa)
+            S->>DB: Bước 5. Q-DP-3 SELECT<br/>20 kho (không khóa)
             DB-->>S: warehouses
             S->>WS: Bước 6. select(orders, warehouses)
             WS-->>S: assigned, skipped, reserved[kho] = n
             loop mỗi đơn trong assigned
-                S->>DB: Bước 7a. Q-DP-4 UPDATE orders status 1, kho, stored_at
-                S->>H: write(order, status 1, kho, "system", runAt)
+                S->>DB: Bước 7a. Q-DP-4 UPDATE orders<br/>status 1, kho, stored_at
+                S->>H: write(order, status 1,<br/>kho, "system", runAt)
                 H->>DB: Q-DP-4b INSERT order_history
             end
             loop mỗi kho có n > 0, id tăng dần
                 S->>W: Bước 7b. reserve(whId, n)
-                W->>DB: Q-DP-5 FOR NO KEY UPDATE kho, available −= n
-                DB-->>W: số dòng cập nhật
-                opt số dòng cập nhật = 0
+                W->>DB: Q-DP-5 FOR NO KEY UPDATE kho,<br/>available −= n
+                DB-->>W: updatedRows
+                opt updatedRows = 0
                     W-->>S: throw IllegalStateException
                 end
             end
         end
-        alt exception ở bước 4 → 7
+        alt exception ≠ null (bước 4 → 7)
             Note over S,DB: ROLLBACK T1 (bước E)
             S->>L: finish(FAILED, message)
-            S-->>J: exception đã ghi log, lượt sau chạy lại
-        else không có exception
-            Note over S,DB: COMMIT T1, nhả advisory lock (bước 8)
-            S->>L: finish(SUCCESS, total, success = assigned, skipped)
-            S-->>J: Optional.of(DispatchResult), kết thúc
+            S-->>J: exception đã ghi log,<br/>lượt sau chạy lại
+        else exception = null
+            Note over S,DB: COMMIT T1, nhả advisory lock<br/>(bước 8)
+            S->>L: finish(SUCCESS, total,<br/>success = assigned, skipped)
+            S-->>J: Optional.of(DispatchResult),<br/>kết thúc
         end
     end

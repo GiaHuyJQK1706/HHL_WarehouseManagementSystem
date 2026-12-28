@@ -1,6 +1,7 @@
 import os
 OUT='/tmp/work/ui'
 CSS='''
+.ol th,.ol td:nth-child(5){white-space:nowrap}
 *{box-sizing:border-box}body{margin:0;font-family:Inter,Arial,sans-serif;font-size:13px;color:#1f2329;background:#f2f3f5}
 .hdr{height:52px;background:#1d3557;color:#fff;display:flex;align-items:center;padding:0 20px;gap:28px}
 .hdr .logo{font-weight:700;font-size:16px}.hdr .m{opacity:.75}.hdr .m.on{opacity:1;border-bottom:2px solid #fff;padding-bottom:14px;margin-top:16px}
@@ -11,7 +12,7 @@ CSS='''
 .row{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap}
 .f{display:flex;flex-direction:column;gap:4px}.f label{font-size:12px;color:#4e5969}.req{color:#d03050}
 .in{height:32px;border:1px solid #c9cdd4;border-radius:4px;padding:6px 9px;background:#fff;color:#86909c;display:flex;align-items:center;justify-content:space-between}
-.in.v{color:#1f2329}.in.err{border-color:#d03050}.emsg{color:#d03050;font-size:11.5px}
+.in.v{color:#1f2329}.in.err{border-color:#d03050}.emsg{color:#d03050;font-size:11.5px;white-space:nowrap}
 .btn{height:32px;padding:0 14px;border-radius:4px;border:1px solid #c9cdd4;background:#fff;display:inline-flex;align-items:center;gap:6px;font-weight:500}
 .btn.p{background:#2b6cb0;border-color:#2b6cb0;color:#fff}.btn.g{background:#2f855a;border-color:#2f855a;color:#fff}.btn.o{background:#dd6b20;border-color:#dd6b20;color:#fff}.btn.dis{opacity:.45}
 table{border-collapse:collapse;width:100%;font-size:12px}th{background:#f7f8fa;text-align:left;font-weight:600;color:#4e5969}
@@ -72,7 +73,7 @@ page('scr02',f'''{hdr('Đơn hàng')}<div class="page"><div class="title">Danh s
 <div class="card"><div class="row" style="margin-bottom:10px;align-items:center">
 <span class="btn g">{N(7)}+ Tạo đơn</span><span class="btn">{N(8)}Import</span><span class="btn o">{N(9)}Điều phối</span><span class="btn">{N(10)}Xuất nhãn (2/10)</span>
 <span style="margin-left:auto;color:#4e5969">Tổng: 128 đơn</span></div>
-<table><tr><th>{N(11)}</th><th>{N(12)}Mã đơn</th><th>Ngày tạo</th><th>Trạng thái</th><th>Mã kho</th><th>Tên kho</th><th>Nhà cung cấp</th><th>Bên nhận hàng</th><th>Ngày lưu kho</th><th>Ngày giao</th><th>Số lần<br>thất bại</th><th>Ngày hoàn</th></tr>{tr}</table>
+<table class="ol"><tr><th>{N(11)}</th><th>{N(12)}Mã đơn</th><th>Ngày tạo</th><th>Trạng thái</th><th>Mã kho</th><th>Tên kho</th><th>Nhà cung cấp</th><th>Bên nhận hàng</th><th>Ngày lưu kho</th><th>Ngày giao</th><th>Số lần<br>thất bại</th><th>Ngày hoàn</th></tr>{tr}</table>
 <div class="pg">{N(13)}<span>10 / trang</span><span class="b">‹</span><span class="b on">1</span><span class="b">2</span><span class="b">3</span><span>…</span><span class="b">13</span><span class="b">›</span></div></div></div>''',760)
 
 # DLG-01 dispatch on list (small)
@@ -83,8 +84,8 @@ page('dlg01',f'''<div style="height:300px;background:#64748b;display:flex;align-
 # SCR-03 Create
 def party(base,title,err=False):
     return f'''<div class="card"><h3>{title}</h3><div style="display:flex;flex-direction:column;gap:10px">
-{fld(base,'Tên','Cty May Hà Nội' if base==1 else 'Nguyễn Văn An',True,520,True)}
-{fld(base+1,'Địa chỉ','12 Láng Hạ, Đống Đa, Hà Nội' if base==1 else '45 Cầu Giấy, Hà Nội',True,520,True)}
+{fld(base,'Tên','Cty May Hà Nội' if base==1 else 'Nguyễn Văn An',True,514,True)}
+{fld(base+1,'Địa chỉ','12 Láng Hạ, Đống Đa, Hà Nội' if base==1 else '45 Cầu Giấy, Hà Nội',True,514,True)}
 <div class="row" style="align-items:flex-start">{fld(base+2,'Số điện thoại','09123a5678' if err else ('0912345678' if base==1 else '0987654321'),True,250,True,'SYSS-0004: Chuỗi chỉ bao gồm số' if err else None)}{fld(base+3,'Email','lienhe@mayhn.vn' if base==1 else '',False,250,base==1)}</div>
 <div class="row" style="align-items:flex-start">{fld(base+4,'Vĩ độ','21.0133' if base==1 else '21.0362',True,250,True)}{fld(base+5,'Kinh độ','105.8133' if base==1 else '105.7906',True,250,True)}</div></div></div>'''
 page('scr03',f'''{hdr('Đơn hàng')}<div class="page"><div class="title">Tạo đơn hàng</div>

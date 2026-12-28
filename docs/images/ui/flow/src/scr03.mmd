@@ -1,21 +1,26 @@
 flowchart TB
-    S(["Mở /orders/new (từ ⑦ ở SCR-02)"]):::fe --> I["Nhập NCC ①–⑥ và BNH ⑦–⑫"]:::u
+    S(["Mở /orders/new<br/>(từ ⑦ ở SCR-02)"]):::fe --> I["Nhập NCC ① – ⑥ và BNH ⑦ – ⑫"]:::u
     I --> ACT{{"Hành động"}}:::dec
     ACT -- "⑬ Hủy" --> H{{"Form đã có dữ liệu?"}}:::dec
     H -- "Không" --> B(["Về SCR-02"]):::ok
     H -- "Có" --> HC{{"Hủy tạo đơn?<br/>Dữ liệu đã nhập sẽ mất"}}:::dec
+    HC -- "Không" --> BK0(["↺ Tiếp tục nhập"]):::back
     HC -- "Đồng ý" --> B
-    HC -- "Không" --> I
     ACT -- "⑭ Lưu đơn hàng" --> V{{"FE validate toàn bộ form<br/>(bắt buộc, độ dài, số, email, tọa độ)"}}:::dec
-    V -- "Có lỗi" --> E1["Lỗi dưới từng field<br/>SYSS-0011 / 0003 / 0004 / 0005 / 0006 / 0007"]:::err --> I
+    V -- "Có lỗi" --> E1["Lỗi dưới từng field<br/>SYSS-0011 / 0003 / 0004<br/>SYSS-0005 / 0006 / 0007"]:::err
+    E1 --> BK1(["↺ Sửa field lỗi"]):::back
     V -- "Hợp lệ" --> A["POST /api/orders"]:::api
     A --> R{{"Kết quả BE"}}:::dec
-    R -- "400 + errors[]" --> E2["Lỗi BE hiện dưới field tương ứng"]:::err --> I
-    R -- "400 SYSS-0010<br/>(vượt 99.999 đơn/ngày)" --> E3["Alert lỗi"]:::err --> I
-    R -- "201" --> OK["Toast SYSS-0001:<br/>Tạo đơn DH-yyMMdd-XXXXX thành công"]:::ok --> B2(["Về SCR-02, đơn mới ở đầu danh sách"]):::ok
+    R -- "400 + errors[]" --> E2["Lỗi BE hiện dưới<br/>field tương ứng"]:::err
+    R -- "400 SYSS-0010" --> E3["Alert: vượt 99.999 đơn/ngày"]:::err
+    R -- "5xx / mất mạng" --> E4["Toast SYSS-0002"]:::err
+    E2 & E3 & E4 --> BK2(["↺ Sửa và lưu lại"]):::back
+    R -- "201" --> OK["Toast SYSS-0001:<br/>Tạo đơn DH-yyMMdd-XXXXX thành công"]:::ok
+    OK --> B3(["Về SCR-02,<br/>đơn mới ở đầu danh sách"]):::ok
     classDef u fill:#e8f0fb,stroke:#3b6db3,color:#14325c
-    classDef fe fill:#f4f4f1,stroke:#9a978e
-    classDef api fill:#fff3e0,stroke:#e08a1e
-    classDef ok fill:#e9f6ec,stroke:#3aa55a
-    classDef err fill:#fdecec,stroke:#c53030
-    classDef dec fill:#fff7e6,stroke:#e0a526
+    classDef fe fill:#f4f4f1,stroke:#9a978e,color:#2b2b2b
+    classDef api fill:#fff3e0,stroke:#e08a1e,color:#4a2c05
+    classDef ok fill:#e9f6ec,stroke:#3aa55a,color:#123d1e
+    classDef err fill:#fdecec,stroke:#c53030,color:#5c1111
+    classDef dec fill:#fff7e6,stroke:#e0a526,color:#3b2a05
+    classDef back fill:#f7faff,stroke:#3b6db3,stroke-width:1.5px,color:#1f4e8c

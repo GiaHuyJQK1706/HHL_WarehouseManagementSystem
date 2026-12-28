@@ -1,29 +1,21 @@
 flowchart TB
-    START(( )) --> S01
-    QR["Quét QR trên nhãn"] -->|"/orders/:code"| G{"Đã đăng nhập?"}
-    G -->|Chưa| S01
-    G -->|Rồi| S05
-    S01["SCR-01 Đăng nhập"] -->|"Đăng nhập OK"| S02
-    S01 -.->|"redirect sau login"| S05
-    S02["SCR-02 Danh sách đơn hàng"] -->|"Tạo đơn"| S03["SCR-03 Tạo đơn hàng"]
-    S03 -->|"Lưu OK / Hủy"| S02
-    S02 -->|"Import"| P01["POP-01 Import đơn"]
-    P01 -->|"Thành công / Đóng"| S02
-    P01 -.->|"Có lỗi"| F1[/"INB_ImportError_yyyyMMdd.xlsx"/]
-    S02 -->|"Điều phối"| C1["DLG-01 Xác nhận điều phối"]
-    C1 -->|"Kết quả"| S02
-    S02 -->|"Xuất nhãn ≤10 đơn"| F2[/"Labels_yyyyMMdd.xlsx"/]
-    S02 -->|"Bấm mã đơn"| S05["SCR-04 Chi tiết đơn hàng"]
-    S05 -->|"Xác nhận giao hàng"| P02["POP-02 Xác nhận giao hàng"]
-    P02 -->|"Confirm OK"| S05
-    S05 -->|"Quay lại"| S02
-    S02 -->|"Menu Báo cáo"| S06["SCR-05 Báo cáo thống kê"]
-    S06 -->|"Menu Đơn hàng"| S02
-    S06 -->|"Xuất"| F3[/"Report01 / Report02 .xlsx"/]
-    S02 -->|"Đăng xuất"| S01
-    classDef scr fill:#eef4fb,stroke:#6b9bd1,stroke-width:1.5px
-    classDef pop fill:#fff7e6,stroke:#e0a526,stroke-width:1.5px
-    classDef file fill:#e9f6ec,stroke:#3aa55a
-    class S01,S02,S03,S05,S06 scr
-    class P01,P02,C1 pop
-    class F1,F2,F3 file
+    START(["Mở web"]):::term --> S01
+    QR(["Quét QR trên nhãn<br/>mở /orders/{mã}"]):::term --> G{{"Đã đăng nhập?"}}:::dec
+    G -- "Chưa: đăng nhập rồi<br/>quay lại (?redirect)" --> S01
+    S01["SCR-01 · Đăng nhập"]:::scr <-->|"Đăng nhập OK<br/>⇄ Đăng xuất / hết phiên"| S02
+    S02["SCR-02 · Danh sách đơn hàng"]:::scr
+    S02 <-->|"⑦ Tạo đơn ⇄ Lưu / Hủy"| S03["SCR-03 · Tạo đơn hàng"]:::scr
+    S02 <-->|"⑧ Import ⇄ Đóng"| P01["POP-01 · Import đơn"]:::pop
+    S02 <-->|"⑨ Điều phối ⇄ Đóng"| C1["DLG-01 · Xác nhận điều phối"]:::pop
+    S02 <-->|"Bấm mã đơn ⇄ ① Quay lại"| S05["SCR-04 · Chi tiết đơn hàng"]:::scr
+    S02 <-->|"Menu Báo cáo<br/>⇄ Menu Đơn hàng"| S06["SCR-05 · Báo cáo thống kê"]:::scr
+    G -- "Rồi" --> S05
+    S05 <-->|"② Xác nhận giao ⇄ Đóng"| P02["POP-02 · Xác nhận giao hàng"]:::pop
+    S02 -->|"⑩ Xuất nhãn ≤ 10 đơn"| F2[/"Labels_yyyyMMdd.xlsx"/]:::file
+    P01 -.->|"Có dòng lỗi"| F1[/"INB_ImportError_yyyyMMdd.xlsx"/]:::file
+    S06 -->|"⑥ Xuất Excel"| F3[/"Report01 / Report02<br/>_yyyyMMddHHmmss.xlsx"/]:::file
+    classDef term fill:#2f3b4c,stroke:#2f3b4c,color:#ffffff
+    classDef dec fill:#fff7e6,stroke:#e0a526,color:#3b2a05
+    classDef scr fill:#eef4fb,stroke:#6b9bd1,stroke-width:1.5px,color:#14325c
+    classDef pop fill:#fff7e6,stroke:#e0a526,stroke-width:1.5px,color:#3b2a05
+    classDef file fill:#e9f6ec,stroke:#3aa55a,color:#123d1e

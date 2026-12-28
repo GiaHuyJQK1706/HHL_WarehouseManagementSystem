@@ -6,24 +6,24 @@ sequenceDiagram
     participant S as LabelService
     participant X as WmsExcel
     participant DB as PostgreSQL
-    U->>FE: Chọn ⑪ 1–10 đơn (status 1 / 3), bấm ⑩ Xuất nhãn
+    U->>FE: Chọn ⑪ 1–10 đơn (status 1 / 3),<br/>bấm ⑩ Xuất nhãn
     FE->>C: POST /api/labels {orderCodes}
-    C->>C: @Valid LabelRequest
+    Note right of C: @Valid LabelRequest
     alt errors ≠ ∅
-        C-->>FE: 400 SYSS-0002 + errors[] (SYSS-0011 / 0010)
+        C-->>FE: 400 SYSS-0002 + errors[]<br/>(SYSS-0011 / 0010)
         FE-->>U: Alert lỗi
     else errors = ∅
         C->>S: export(orderCodes)
         Note over S,DB: BEGIN (readOnly)
-        S->>DB: Q-LB-1 SELECT orders ⟕ warehouse WHERE order_code = ANY(?)
+        S->>DB: Q-LB-1 SELECT orders ⟕ warehouse<br/>WHERE order_code = ANY(?)
         DB-->>S: orders
         Note over S,DB: END
         alt missingCodes ≠ ∅
-            S-->>C: throw BusinessException(SYSS-1100, missingCodes)
+            S-->>C: throw BusinessException<br/>(SYSS-1100, missingCodes)
             C-->>FE: 404 SYSS-1100 + errors[]
             FE-->>U: Alert, không xuất đơn nào
         else ∃ order: status ∉ {1, 3}
-            S-->>C: throw BusinessException(SYSS-0014, invalidCodes)
+            S-->>C: throw BusinessException<br/>(SYSS-0014, invalidCodes)
             C-->>FE: 409 SYSS-0014 + errors[]
             FE-->>U: Alert, không xuất đơn nào
         else missingCodes = ∅ ∧ ∀ order: status ∈ {1, 3}

@@ -7,38 +7,45 @@ sequenceDiagram
     participant H as OrderHistoryWriter
     participant W as WarehouseCapacityService
     participant DB as PostgreSQL
-    U->>FE: Chọn ② (+ ③ nếu thất bại), bấm ④, Đồng ý ở ⑥
-    FE->>C: POST /api/orders/{orderCode}/delivery {result, failReasonCode}
-    C->>C: @Valid DeliveryRequest
+    U->>FE: Chọn ② (+ ③ nếu thất bại), bấm ④
+    Note right of FE: Mở hộp ⑥, bỏ qua mọi lần bấm<br/>trong 0,5 giây đầu (chống bấm đúp)
+    alt confirm = Không
+        FE-->>U: Quay về popup, giữ lựa chọn
+    else confirm = Đồng ý
+    FE->>C: POST /api/orders/{orderCode}/delivery<br/>{result, failReasonCode}
+    Note right of C: @Valid DeliveryRequest
     alt errors ≠ ∅
-        C-->>FE: 400 SYSS-0002 + errors[] (SYSS-0011 / 0005)
+        C-->>FE: 400 SYSS-0002 + errors[]<br/>(SYSS-0011 / 0005)
         FE-->>U: Lỗi dưới field
     else errors = ∅
         C->>S: confirm(orderCode, req, username)
         Note over S,DB: BEGIN
-        S->>DB: Q-DV-1 SELECT orders WHERE order_code = ? FOR UPDATE
+        S->>DB: Q-DV-1 SELECT orders<br/>WHERE order_code = ? FOR UPDATE
         DB-->>S: order
+        Note right of S: now = Clock.now()<br/>(sau khi có khóa, lịch sử không đảo thứ tự)
         alt order = null
             Note over S,DB: ROLLBACK
             S-->>C: throw BusinessException(SYSS-1100)
             C-->>FE: 404 SYSS-1100
-            FE-->>U: Alert SYSS-1100
+            FE-->>U: Alert, đóng popup, tải lại SCR-04
         else order.status ∉ {1, 3}
             Note over S,DB: ROLLBACK
             S-->>C: throw BusinessException(SYSS-1101)
             C-->>FE: 409 SYSS-1101
             FE-->>U: Alert, đóng popup, tải lại SCR-04
         else order.status ∈ {1, 3}
-            S->>DB: Q-DV-2 UPDATE orders status 2 / 3, delivered_at = now, fail_count + inc
-            S->>H: write(order, status, kho, lý do, username)
+            S->>DB: Q-DV-2 UPDATE orders status 2 / 3,<br/>delivered_at = now, fail_count + inc
+            S->>H: write(order, status,<br/>kho, lý do, username)
             H->>DB: Q-CR-3 INSERT order_history
             opt result = SUCCESS
                 S->>W: release(warehouseId, 1)
-                W->>DB: Q-DV-3 FOR NO KEY UPDATE kho, available = LEAST(capacity, available + 1)
+                W->>DB: Q-DV-3 FOR NO KEY UPDATE kho,<br/>available = LEAST(capacity, available + 1)
             end
             Note over S,DB: COMMIT
             S-->>C: DeliveryResponse
             C-->>FE: 200 SYSS-0001 + data
             FE-->>U: Toast, đóng popup, tải lại SCR-04
         end
+    end
+    Note over U,C: Lỗi 5xx / mất mạng (không có response): FE Alert SYSS-0002,<br/>đóng popup, tải lại SCR-04 (BE có thể đã ghi xong)
     end
