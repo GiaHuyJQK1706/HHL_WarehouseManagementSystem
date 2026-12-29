@@ -33,13 +33,13 @@ import org.junit.jupiter.api.Test;
 /** File nhãn, đọc lại bằng POI và quét lại bằng ZXing (test plan LB-01 → LB-03). */
 class LabelWorkbookTest {
 
-    private static final String URL = "https://wms.example.vn";
+    private static final String URL = "https://wms.example.com";
     private static final OffsetDateTime CREATED = OffsetDateTime.parse("2026-12-07T09:40:00+07:00");
     private static final OffsetDateTime PRINTED = OffsetDateTime.parse("2026-12-29T14:30:59+07:00");
     private static final Party SUPPLIER =
-            new Party("Nhà sách Minh An", "88 Láng Hạ, Đống Đa, Hà Nội", "0243567890");
+            new Party("NCC Ví Dụ B", "Số 3 đường Ví Dụ, tỉnh Không Có Thật", "0000000102");
     private static final Party RECEIVER =
-            new Party("Đỗ Gia Bảo", "107 Nguyễn Văn Trỗi, Hà Nội", "0912345678");
+            new Party("BNH Ví Dụ B", "Số 4 đường Ví Dụ, tỉnh Không Có Thật", "0000000202");
 
     /** LB-01: thứ tự sheet là thứ tự chọn, không phải thứ tự mã; không còn sheet mẫu. */
     @Test
@@ -129,8 +129,8 @@ class LabelWorkbookTest {
      */
     @Test
     void customerDataIsNeverInterpreted() throws Exception {
-        Party tricky = new Party("${supplierPhone}", "=1+1", "0912345678");
-        Party other = new Party("A&B <\"$1\"> \\", "@SUM(A1)", "0243567890");
+        Party tricky = new Party("${supplierPhone}", "=1+1", "0000000103");
+        Party other = new Party("A&B <\"$1\"> \\", "@SUM(A1)", "0000000102");
         try (XSSFWorkbook wb = export(List.of(order(1, other, tricky)))) {
             XSSFSheet s = wb.getSheetAt(0);
             assertThat(text(s, "B6")).isEqualTo("${supplierPhone}");
@@ -148,7 +148,7 @@ class LabelWorkbookTest {
     /** Tên 50, địa chỉ 200 ký tự: dòng cao thêm để không mất chữ, ảnh vẫn đúng cỡ và quét được. */
     @Test
     void longTextGetsTallerRows() throws Exception {
-        Party longest = new Party("NGUYỄN ".repeat(7), "PHƯỜNG LIỆT ".repeat(16), "0912345678");
+        Party longest = new Party("VÍ DỤ X ".repeat(6), "ĐƯỜNG VÍ DỤ ".repeat(16), "0000000103");
         try (XSSFWorkbook wb = export(List.of(order(1), order(2, longest, longest)))) {
             XSSFSheet normal = wb.getSheetAt(0);
             XSSFSheet tall = wb.getSheetAt(1);

@@ -43,7 +43,7 @@ class TextFitTest {
 
     @Test
     void biggerOrBolderTextIsNeverShorter() {
-        String text = "Công ty Trách nhiệm Hữu hạn Thương mại Minh An";
+        String text = "Nhà cung cấp Ví Dụ có tên dài để thử xuống dòng";
         double base = TextFit.height(text, 170, 9, false);
         assertThat(TextFit.height(text, 170, 9, true)).isGreaterThanOrEqualTo(base);
         assertThat(TextFit.height(text, 170, 11, false)).isGreaterThan(base);

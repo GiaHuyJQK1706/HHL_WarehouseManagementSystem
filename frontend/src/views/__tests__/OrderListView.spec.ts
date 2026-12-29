@@ -19,7 +19,7 @@ vi.mock('@/api/labels', () => ({ exportLabels: vi.fn<typeof exportLabels>() }))
 vi.mock('@/utils/download', () => ({ saveBlob: vi.fn<typeof saveBlob>() }))
 vi.mock('@/api/masterData', () => ({ fetchWarehouses: vi.fn<typeof fetchWarehouses>() }))
 
-const party = { name: 'Cty ABC', address: '5 Trần Duy Hưng', phone: '0901111222', email: null }
+const party = { name: 'NCC Ví Dụ E', address: 'Số 9 đường Ví Dụ', phone: '0000000105', email: null }
 
 /** Đơn số n; mặc định Lưu kho nên chọn được để xuất nhãn. */
 function order(n: number, status: OrderListItem['status'] = 1): OrderListItem {
@@ -28,9 +28,9 @@ function order(n: number, status: OrderListItem['status'] = 1): OrderListItem {
     createdAt: '2026-11-30T09:15:00+07:00',
     status,
     statusName: '',
-    warehouse: status === 0 ? null : { code: 'K-MD', name: 'Kho Mỹ Đình' },
+    warehouse: status === 0 ? null : { code: 'K-MD', name: 'Kho Miếu Đầm' },
     supplier: party,
-    receiver: { ...party, name: 'Trần Thị Bình' },
+    receiver: { ...party, name: 'BNH Ví Dụ E' },
     storedAt: null,
     deliveredAt: null,
     failCount: 0,

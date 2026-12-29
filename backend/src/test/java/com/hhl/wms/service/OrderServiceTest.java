@@ -158,7 +158,7 @@ class OrderServiceTest {
         CreateOrderResponse res =
                 service.create(
                         new CreateOrderRequest(
-                                party("  Cty May  ", " lienhe@mayhn.vn "), party("An", "  ")),
+                                party("  NCC Ví Dụ C  ", " ncc-c@example.com "), party("An", "  ")),
                         "user01");
 
         assertThat(res)
@@ -169,16 +169,16 @@ class OrderServiceTest {
                         new NewOrder(
                                 "DH-261201-00001",
                                 new PartyInput(
-                                        "Cty May",
-                                        "12 Láng Hạ",
-                                        "0912345678",
-                                        "lienhe@mayhn.vn",
+                                        "NCC Ví Dụ C",
+                                        "Số 5 đường Ví Dụ",
+                                        "0000000103",
+                                        "ncc-c@example.com",
                                         "21.0133",
                                         "105.8133"),
                                 new PartyInput(
                                         "An",
-                                        "12 Láng Hạ",
-                                        "0912345678",
+                                        "Số 5 đường Ví Dụ",
+                                        "0000000103",
                                         null,
                                         "21.0133",
                                         "105.8133")),
@@ -202,7 +202,8 @@ class OrderServiceTest {
     }
 
     private static PartyInput party(String name, String email) {
-        return new PartyInput(name, " 12 Láng Hạ", "0912345678 ", email, "21.0133", " 105.8133");
+        return new PartyInput(
+                name, " Số 5 đường Ví Dụ", "0000000103 ", email, "21.0133", " 105.8133");
     }
 
     private static OrderSearchCriteria criteria(

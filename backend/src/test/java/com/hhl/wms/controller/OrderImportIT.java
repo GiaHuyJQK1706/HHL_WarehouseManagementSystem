@@ -188,7 +188,7 @@ class OrderImportIT {
     @Test
     void cc07_importWhileOthersCreateOrders() throws Exception {
         byte[] file = ImportFiles.valid(300);
-        PartyInput party = new PartyInput("A", "B", "0912345678", null, "21", "105");
+        PartyInput party = new PartyInput("A", "B", "0000000103", null, "21", "105");
         List<Callable<Object>> jobs = new ArrayList<>();
         jobs.add(() -> importService.importOrders(new ByteArrayInputStream(file), "user01"));
         IntStream.range(0, 20)

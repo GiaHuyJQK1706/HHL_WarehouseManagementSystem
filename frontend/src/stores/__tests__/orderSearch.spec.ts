@@ -11,7 +11,7 @@ function order(n: number, status: OrderListItem['status'] = 1): OrderListItem {
     createdAt: '2026-11-30T08:00:00+07:00',
     status,
     statusName: '',
-    warehouse: status === 0 ? null : { code: 'K-MD', name: 'Kho Mỹ Đình' },
+    warehouse: status === 0 ? null : { code: 'K-MD', name: 'Kho Miếu Đầm' },
     supplier: party,
     receiver: party,
     storedAt: null,

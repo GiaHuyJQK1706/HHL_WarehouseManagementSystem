@@ -51,7 +51,7 @@ class ImportWorkbookTest {
         List<ImportRow> rows = read(ImportFiles.sample("INB_ImportData_sample_ok.xlsx"));
 
         assertThat(rows).extracting(ImportRow::index).containsExactly(1, 2);
-        assertThat(rows.get(0).supplier().phone()).isEqualTo("0933444555");
+        assertThat(rows.get(0).supplier().phone()).isEqualTo("0000000101");
         assertThat(rows.get(1).supplier().email()).isEmpty();
         assertThat(rows.get(1).receiver().latitude()).isEqualTo("21.028761501460578");
         // Ô này trong file là kiểu số.
@@ -65,10 +65,10 @@ class ImportWorkbookTest {
                         ImportFiles.valid(1),
                         sheet -> {
                             var row = sheet.getRow(1);
-                            row.getCell(3).setCellValue(912345678d);
+                            row.getCell(3).setCellValue(100000001d);
                             row.getCell(5).setCellValue(21d);
                             row.getCell(6).setCellValue(-0.0000001d);
-                            row.getCell(7).setCellFormula("\"Lê \"&\"An\"");
+                            row.getCell(7).setCellFormula("\"BNH \"&\"Ví Dụ\"");
                             row.getCell(8).setCellFormula("NA()");
                             sheet.getWorkbook()
                                     .getCreationHelper()
@@ -77,10 +77,10 @@ class ImportWorkbookTest {
                         });
 
         ImportRow row = read(file).getFirst();
-        assertThat(row.supplier().phone()).isEqualTo("912345678");
+        assertThat(row.supplier().phone()).isEqualTo("100000001");
         assertThat(row.supplier().latitude()).isEqualTo("21");
         assertThat(row.supplier().longitude()).isEqualTo("-0.0000001");
-        assertThat(row.receiver().name()).isEqualTo("Lê An");
+        assertThat(row.receiver().name()).isEqualTo("BNH Ví Dụ");
         assertThat(row.receiver().address()).isEqualTo("#N/A");
     }
 
@@ -150,7 +150,7 @@ class ImportWorkbookTest {
 
             // Giữ giá trị và định dạng Text; chỉ ô lỗi được tô hồng.
             XSSFCell badPhone = sheet.getRow(2).getCell(9);
-            assertThat(badPhone.getStringCellValue()).isEqualTo("09123abc");
+            assertThat(badPhone.getStringCellValue()).isEqualTo("00000abc");
             assertThat(badPhone.getCellStyle().getDataFormatString()).isEqualTo("@");
             assertThat(isPink(badPhone)).isTrue();
             assertThat(isPink(sheet.getRow(4).getCell(3))).isTrue(); // ô bắt buộc bị trống

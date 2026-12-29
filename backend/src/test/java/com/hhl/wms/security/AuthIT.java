@@ -93,13 +93,13 @@ class AuthIT {
     @Test
     void requestLogHasUserApiStatusButNoQuery(CapturedOutput output) throws Exception {
         String token = validSigned(Map.of("uid", 1, "wh", "K-SS"));
-        mvc.perform(get("/api/orders?phone=0912345678").header("Authorization", "Bearer " + token));
+        mvc.perform(get("/api/orders?phone=0000000103").header("Authorization", "Bearer " + token));
         mvc.perform(get("/api/orders"));
 
         assertThat(output)
                 .contains("API user=admin GET /api/orders status=200")
                 .contains("API user=- GET /api/orders status=401")
-                .doesNotContain("0912345678");
+                .doesNotContain("0000000103");
     }
 
     /** Username chứa xuống dòng không được tạo thêm dòng log giả. */

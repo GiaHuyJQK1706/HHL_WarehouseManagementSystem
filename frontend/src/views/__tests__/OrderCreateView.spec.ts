@@ -29,14 +29,14 @@ vi.mock('@/api/masterData', () => ({
 }))
 
 const SUPPLIER = {
-  name: ' Cty May Hà Nội ',
-  address: '12 Láng Hạ, Đống Đa',
-  phone: '0912345678',
-  email: 'lienhe@mayhn.vn',
+  name: ' NCC Ví Dụ C ',
+  address: 'Số 5 đường Ví Dụ',
+  phone: '0000000103',
+  email: 'ncc-c@example.com',
   latitude: '21.0133',
   longitude: '105.8133',
 }
-const RECEIVER = { ...SUPPLIER, name: 'Nguyễn Văn An', email: '', latitude: '-90.000000000000000' }
+const RECEIVER = { ...SUPPLIER, name: 'BNH Ví Dụ C', email: '', latitude: '-90.000000000000000' }
 
 /**
  * Gắn qua RouterView như app thật (không mount thẳng view): guard `onBeforeRouteLeave` của NV-07
@@ -107,7 +107,7 @@ describe('OrderCreateView (SCR-03)', () => {
   it('rời ô có lỗi thì báo ngay dưới ô đó', async () => {
     const wrapper = await mountView()
     const phone = wrapper.find('[data-test=supplier-phone]')
-    await phone.setValue('09123a5678')
+    await phone.setValue('00000a0103')
     await phone.trigger('blur')
     await vi.waitFor(() => expect(wrapper.text()).toContain('SYSS-0004: Chuỗi chỉ bao gồm số'))
   })
@@ -127,7 +127,7 @@ describe('OrderCreateView (SCR-03)', () => {
     await submit(wrapper)
 
     expect(createOrder).toHaveBeenCalledWith({
-      supplier: { ...SUPPLIER, name: 'Cty May Hà Nội' },
+      supplier: { ...SUPPLIER, name: 'NCC Ví Dụ C' },
       receiver: { ...RECEIVER, email: null },
     })
     expect(success).toHaveBeenCalledWith('SYSS-0001: Tạo đơn DH-261130-00012 thành công')
@@ -170,7 +170,7 @@ describe('OrderCreateView (SCR-03)', () => {
   it('phiên hết hạn (401) khi đang nhập dở: về /login luôn, không hỏi', async () => {
     const confirm = vi.spyOn(ElMessageBox, 'confirm')
     const wrapper = await mountView()
-    await wrapper.find('[data-test=supplier-name]').setValue('Cty')
+    await wrapper.find('[data-test=supplier-name]').setValue('NCC')
 
     useAuthStore().logout()
     await router.push('/login')
@@ -189,7 +189,7 @@ describe('OrderCreateView (SCR-03)', () => {
   it('NV-07: đã nhập mà Hủy thì hỏi; chọn "Không" thì ở lại, "Đồng ý" thì về danh sách', async () => {
     const confirm = vi.spyOn(ElMessageBox, 'confirm').mockRejectedValueOnce('cancel')
     const wrapper = await mountView()
-    await wrapper.find('[data-test=supplier-name]').setValue('Cty')
+    await wrapper.find('[data-test=supplier-name]').setValue('NCC')
 
     await wrapper.find('[data-test=cancel]').trigger('click')
     await flushPromises()

@@ -16,10 +16,10 @@ PORT = int(os.getenv("MAIL_PORT", "1025"))
 
 data = {
     "orderCode": "DH-261216-00001",
-    "receiverName": "Nguyễn Văn B",
-    "receiverAddress": "Số 1 Láng Hạ, Đống Đa, Hà Nội",
-    "supplierName": "Công ty A",
-    "supplierAddress": "Số 7 Tôn Thất Thuyết, Cầu Giấy, Hà Nội",
+    "receiverName": "BNH Ví Dụ D",
+    "receiverAddress": "Số 2 đường Ví Dụ, tỉnh Không Có Thật",
+    "supplierName": "NCC Ví Dụ A",
+    "supplierAddress": "Số 1 đường Ví Dụ, tỉnh Không Có Thật",
     "failCount": "3",
 }
 
@@ -33,7 +33,7 @@ def render(name: str) -> tuple[str, str]:
 
 
 with smtplib.SMTP(HOST, PORT, timeout=10) as smtp:
-    for tpl, to in [("return-receiver.txt", "bnh@example.vn"), ("return-supplier.txt", "ncc@example.vn")]:
+    for tpl, to in [("return-receiver.txt", "bnh@example.com"), ("return-supplier.txt", "ncc@example.com")]:
         subject, body = render(tpl)
         msg = EmailMessage()
         msg["From"] = "WMS <no-reply@wms.local>"

@@ -63,7 +63,7 @@ class AuthServiceTest {
                 .thenReturn(
                         List.of(
                                 new Warehouse(5L, "K-LH", "Kho Láng Hạ"),
-                                new Warehouse(6L, "K-MD", "Kho Mỹ Đình"),
+                                new Warehouse(6L, "K-MD", "Kho Miếu Đầm"),
                                 new Warehouse(7L, "K-TTT", "Kho Tôn Thất Thuyết")));
     }
 

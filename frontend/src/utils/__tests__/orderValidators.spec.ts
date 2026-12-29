@@ -18,16 +18,16 @@ describe('orderValidators (cùng quy tắc với BE OrderInputValidator)', () =>
 
   it('SĐT: chỉ số, tối đa 11, giữ số 0 đầu', () => {
     expect(checkPhone('')).toBe('SYSS-0011')
-    expect(checkPhone('09a1234567')).toBe('SYSS-0004')
+    expect(checkPhone('00a0000103')).toBe('SYSS-0004')
     expect(checkPhone('012345678901')).toBe('SYSS-0003')
-    expect(checkPhone('09123456789')).toBeNull()
+    expect(checkPhone('00000000103')).toBeNull()
   })
 
   it('email: không bắt buộc, đúng định dạng, tối đa 50', () => {
     expect(checkEmail('')).toBeNull()
-    expect(checkEmail('abc.gmail.com')).toBe('SYSS-0005')
-    expect(checkEmail('a'.repeat(41) + '@mail.com')).toBeNull()
-    expect(checkEmail('a'.repeat(42) + '@mail.com')).toBe('SYSS-0003')
+    expect(checkEmail('ncc-c.example.com')).toBe('SYSS-0005')
+    expect(checkEmail('a'.repeat(38) + '@example.com')).toBeNull()
+    expect(checkEmail('a'.repeat(39) + '@example.com')).toBe('SYSS-0003')
   })
 
   it('tọa độ: biên ±90/±180 chính xác tới 15 chữ số thập phân', () => {
@@ -46,7 +46,7 @@ describe('orderValidators (cùng quy tắc với BE OrderInputValidator)', () =>
     expect(
       validateParty({
         name: ' ',
-        address: '12 Láng Hạ',
+        address: 'Số 5 đường Ví Dụ',
         phone: '09a',
         email: '',
         latitude: '91',

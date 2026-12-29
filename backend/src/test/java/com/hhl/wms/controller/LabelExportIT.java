@@ -67,8 +67,8 @@ class LabelExportIT {
                        created_at, created_by)
                 SELECT 'DH-991231-' || lpad(n::text, 5, '0'), CASE n % 2 WHEN 1 THEN 1 ELSE 3 END,
                        w.id, now(), 1 - n % 2,
-                       'NCC ' || n, '20 Hoàng Quốc Việt', '0933444555', 21, 105.7,
-                       'BNH ' || n, '10 Nghĩa Tân', '0966111222', 21, 105.7,
+                       'NCC ' || n, 'Số 1 đường Ví Dụ', '0000000101', 21, 105.7,
+                       'BNH ' || n, 'Số 2 đường Ví Dụ', '0000000201', 21, 105.7,
                        '2026-11-30T17:05:00Z', 'user01'
                   FROM generate_series(1, 12) n, warehouse w
                  WHERE w.code = 'K-ND'
@@ -112,11 +112,11 @@ class LabelExportIT {
         try (XSSFWorkbook wb = LabelFiles.open(file)) {
             XSSFSheet s = wb.getSheet(code(2));
             assertThat(LabelFiles.text(s, "B6")).isEqualTo("BNH 2");
-            assertThat(LabelFiles.text(s, "B7")).isEqualTo("10 Nghĩa Tân");
-            assertThat(LabelFiles.text(s, "B8")).isEqualTo("0966111222");
+            assertThat(LabelFiles.text(s, "B7")).isEqualTo("Số 2 đường Ví Dụ");
+            assertThat(LabelFiles.text(s, "B8")).isEqualTo("0000000201");
             assertThat(LabelFiles.text(s, "B11")).isEqualTo("NCC 2");
-            assertThat(LabelFiles.text(s, "B12")).isEqualTo("20 Hoàng Quốc Việt");
-            assertThat(LabelFiles.text(s, "B13")).isEqualTo("0933444555");
+            assertThat(LabelFiles.text(s, "B12")).isEqualTo("Số 1 đường Ví Dụ");
+            assertThat(LabelFiles.text(s, "B13")).isEqualTo("0000000101");
             assertThat(LabelFiles.text(s, "B16")).isEqualTo("K-ND – Kho Nghĩa Đô");
             assertThat(LabelFiles.text(s, "B17")).startsWith("Số 29, đường Nghĩa Đô");
             assertThat(LabelFiles.text(s, "A19")).isEqualTo("Ngày tạo đơn: 01/12/2026 00:05");

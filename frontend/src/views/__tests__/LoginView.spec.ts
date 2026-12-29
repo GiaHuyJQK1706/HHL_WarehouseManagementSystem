@@ -16,7 +16,7 @@ const okResponse = {
   tokenType: 'Bearer' as const,
   expiresIn: 28800,
   user: { username: 'user01', fullName: 'Nhân viên kho 01' },
-  warehouse: { code: 'K-MD', name: 'Kho Mỹ Đình' },
+  warehouse: { code: 'K-MD', name: 'Kho Miếu Đầm' },
   managedWarehouseCodes: ['K-LH', 'K-MD'],
 }
 
@@ -62,7 +62,7 @@ describe('LoginView (SCR-01)', () => {
       password: 'User@123',
       warehouseCode: 'K-MD',
     })
-    expect(useAuthStore().session?.warehouseName).toBe('Kho Mỹ Đình')
+    expect(useAuthStore().session?.warehouseName).toBe('Kho Miếu Đầm')
     expect(sessionStorage.getItem('wms.auth')).toContain('jwt')
     // Trang đích nạp lười (dynamic import) nên chờ điều hướng xong.
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/reports'))

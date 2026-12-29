@@ -12,7 +12,7 @@ class ProdConfigValidatorTest {
     void validProdConfigHasNoError() {
         AppProperties app =
                 new AppProperties(
-                        "https://wms.example.vn", new AppProperties.Jwt(SECRET_32, 28800));
+                        "https://wms.example.com", new AppProperties.Jwt(SECRET_32, 28800));
 
         assertThat(ProdConfigValidator.validate(app, "smtp.company")).isEmpty();
     }

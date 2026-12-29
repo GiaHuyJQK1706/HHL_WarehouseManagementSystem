@@ -51,7 +51,7 @@ class OrderListIT {
             // 1-4 Mới (chưa kho), 5-8 Lưu kho K-MD, 9-10 Giao thất bại K-SS, 11-12 Hoàn K-TTT.
             int status = i <= 4 ? 0 : i <= 8 ? 1 : i <= 10 ? 3 : 4;
             String wh = i <= 4 ? null : i <= 8 ? "K-MD" : i <= 10 ? "K-SS" : "K-TTT";
-            insert("DH-991231-%05d".formatted(i), status, wh, "0911000%03d".formatted(i), i);
+            insert("DH-991231-%05d".formatted(i), status, wh, "0000100%03d".formatted(i), i);
         }
         token = login();
     }
@@ -73,8 +73,8 @@ class OrderListIT {
                                 startsWith("2099-12-31T08:11:00+07:00")))
                 .andExpect(jsonPath("$.data.items[0].statusName").value("Hoàn hàng"))
                 .andExpect(jsonPath("$.data.items[0].warehouse.code").value("K-TTT"))
-                .andExpect(jsonPath("$.data.items[0].receiver.phone").value("0922000012"))
-                .andExpect(jsonPath("$.data.items[0].supplier.phone").value("0911000012"));
+                .andExpect(jsonPath("$.data.items[0].receiver.phone").value("0000200012"))
+                .andExpect(jsonPath("$.data.items[0].supplier.phone").value("0000100012"));
     }
 
     @Test
@@ -92,10 +92,10 @@ class OrderListIT {
 
     @Test
     void api03_partialPhoneMatchesReceiverOrSupplier() throws Exception {
-        search(get("/api/orders").param("phone", "22000007"))
+        search(get("/api/orders").param("phone", "0200007"))
                 .andExpect(jsonPath("$.data.totalItems").value(1))
                 .andExpect(jsonPath("$.data.items[0].orderCode").value("DH-991231-00007"));
-        search(get("/api/orders").param("phone", "911000005"))
+        search(get("/api/orders").param("phone", "0100005"))
                 .andExpect(jsonPath("$.data.totalItems").value(1))
                 .andExpect(jsonPath("$.data.items[0].orderCode").value("DH-991231-00005"));
     }
@@ -184,7 +184,7 @@ class OrderListIT {
     /** C-04, F-02 bước 1: trim trước khi kiểm; chuỗi toàn khoảng trắng nghĩa là không lọc. */
     @Test
     void keywordsAreTrimmedBeforeValidation() throws Exception {
-        search(get("/api/orders").param("phone", " 0911000002 "))
+        search(get("/api/orders").param("phone", " 0000100002 "))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalItems").value(1));
         search(get("/api/orders").param("orderCode", "   DH-991231-00002   "))
@@ -248,15 +248,15 @@ class OrderListIT {
                        receiver_name, receiver_address, receiver_phone, receiver_lat, receiver_lon,
                        created_at, stored_at, fail_count, created_by)
                 VALUES (?, ?, (SELECT id FROM warehouse WHERE code = ?),
-                       'NCC', 'Hà Nội', ?, 21.0, 105.8,
-                       'BNH', 'Hà Nội', ?, 21.0, 105.8,
+                       'NCC', 'Đường Ví Dụ', ?, 21.0, 105.8,
+                       'BNH', 'Đường Ví Dụ', ?, 21.0, 105.8,
                        ?, ?, ?, 'it')
                 """,
                 code,
                 status,
                 whCode,
                 supplierPhone,
-                supplierPhone.replace("0911", "0922"),
+                supplierPhone.replace("00001", "00002"),
                 BASE.plusMinutes(minute - 1),
                 status == 0 ? null : BASE.plusHours(1),
                 status >= 3 ? 1 : 0);

@@ -36,9 +36,9 @@ class ValidPartyTest {
     void validRequestWithNumericCoordinatesPasses() throws Exception {
         String body =
                 """
-                { "supplier": { "name": "Cty May Hà Nội", "address": "12 Láng Hạ", "phone": "0912345678",
-                                "email": "lienhe@mayhn.vn", "latitude": 21.0133, "longitude": 105.8133 },
-                  "receiver": { "name": "Nguyễn Văn An", "address": "45 Cầu Giấy", "phone": "0987654321",
+                { "supplier": { "name": "NCC Ví Dụ C", "address": "Số 5 đường Ví Dụ", "phone": "0000000103",
+                                "email": "ncc-c@example.com", "latitude": 21.0133, "longitude": 105.8133 },
+                  "receiver": { "name": "BNH Ví Dụ C", "address": "Số 6 đường Ví Dụ", "phone": "0000000203",
                                 "email": null, "latitude": -90.000000000000000, "longitude": 180 } }
                 """;
 
@@ -52,7 +52,7 @@ class ValidPartyTest {
         // Số JSON 90.000000000000001 sẽ thành 90.0 nếu parse double; ở đây phải báo SYSS-0007.
         String body =
                 """
-                { "supplier": { "name": "", "address": "12 Láng Hạ", "phone": "09a1234567",
+                { "supplier": { "name": "", "address": "Số 5 đường Ví Dụ", "phone": "00a0000103",
                                 "latitude": 90.000000000000001, "longitude": "abc" },
                   "receiver": null }
                 """;

@@ -44,7 +44,7 @@ class LabelServiceTest {
 
     private final LabelRepository repo = mock(LabelRepository.class);
     private final LabelService service =
-            new LabelService(repo, new AppProperties("https://wms.example.vn", null), clock);
+            new LabelService(repo, new AppProperties("https://wms.example.com", null), clock);
 
     /** Tên file theo ngày Việt Nam, kể cả khi ngày UTC còn là hôm trước (AD-09, FL-07). */
     @Test
@@ -66,7 +66,7 @@ class LabelServiceTest {
         try (XSSFWorkbook wb = LabelFiles.open(file.content())) {
             assertThat(LabelFiles.sheetNames(wb)).containsExactly(C, A, B);
             assertThat(LabelFiles.scanQr(wb.getSheet(B)))
-                    .isEqualTo("https://wms.example.vn/orders/" + B);
+                    .isEqualTo("https://wms.example.com/orders/" + B);
         }
         verify(repo).findByCodes(List.of(C, A, B));
     }
@@ -133,7 +133,7 @@ class LabelServiceTest {
     }
 
     private static LabelOrder order(String code, OrderStatus status) {
-        Party party = new Party("Nguyễn Văn An", "Hà Nội", "0912345678");
+        Party party = new Party("BNH Ví Dụ C", "Số 6 đường Ví Dụ", "0000000103");
         return new LabelOrder(
                 code,
                 status,
