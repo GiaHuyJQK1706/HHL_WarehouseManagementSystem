@@ -159,7 +159,7 @@ public class OrderQueryRepository {
      * Driver PostgreSQL trả TIMESTAMPTZ ở offset UTC; đổi sang giờ VN để JSON ra {@code +07:00}
      * (AD-09). Cùng một thời điểm, chỉ khác cách hiển thị.
      */
-    private static OffsetDateTime time(ResultSet rs, String column) throws SQLException {
+    static OffsetDateTime time(ResultSet rs, String column) throws SQLException {
         OffsetDateTime t = rs.getObject(column, OffsetDateTime.class);
         return t == null ? null : t.atZoneSameInstant(ClockConfig.ZONE).toOffsetDateTime();
     }

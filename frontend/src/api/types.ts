@@ -167,6 +167,11 @@ export interface ImportResult {
   lastOrderCode: string
 }
 
+/** API-11 request: 1–10 mã đơn, theo thứ tự muốn in. */
+export interface LabelRequest {
+  orderCodes: string[]
+}
+
 /** API-10 response `data`: kết quả 1 lượt điều phối. */
 export interface DispatchResult {
   batchLogId: number

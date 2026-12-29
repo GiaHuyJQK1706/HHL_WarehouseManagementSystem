@@ -31,6 +31,11 @@ public enum OrderStatus {
         return this == STORED || this == FAILED;
     }
 
+    /** Chỉ in nhãn cho đơn Lưu kho hoặc Giao thất bại (Q-11, SYSS-0014). */
+    public boolean canPrintLabel() {
+        return this == STORED || this == FAILED;
+    }
+
     public static OrderStatus of(short value) {
         return Arrays.stream(values())
                 .filter(s -> s.value == value)

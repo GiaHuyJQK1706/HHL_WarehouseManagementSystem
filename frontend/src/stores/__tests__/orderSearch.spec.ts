@@ -71,7 +71,7 @@ describe('orderSearch store (SCR-02)', () => {
 
     expect(s.selectAll([...page.slice(0, 9), order(50, 0)])).toBe(true)
     expect(s.selectedCount).toBe(10)
-    s.unselectAll(page)
+    s.unselect(page.map((i) => i.orderCode))
     expect(s.selectedCount).toBe(1)
   })
 })

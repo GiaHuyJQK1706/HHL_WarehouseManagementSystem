@@ -50,12 +50,18 @@ class ImportWorkbookTest {
     void readsSampleFileKeepingLeadingZeroAndPrecision() throws Exception {
         List<ImportRow> rows = read(ImportFiles.sample("INB_ImportData_sample_ok.xlsx"));
 
-        assertThat(rows).extracting(ImportRow::index).containsExactly(1, 2);
+        assertThat(rows).extracting(ImportRow::index).containsExactly(1, 2, 3, 4);
         assertThat(rows.get(0).supplier().phone()).isEqualTo("0933444555");
         assertThat(rows.get(1).supplier().email()).isEmpty();
         assertThat(rows.get(1).receiver().latitude()).isEqualTo("21.028761501460578");
         // Ô này trong file là kiểu số.
         assertThat(rows.get(1).receiver().longitude()).isEqualTo("105.7766");
+        // Dòng 3, 4 là dữ liệu giả, SĐT toàn số 0 ở đầu cũng phải giữ đủ.
+        assertThat(rows.get(2).receiver().phone()).isEqualTo("0000000201");
+        assertThat(rows)
+                .allSatisfy(r ->
+                        assertThat(OrderInputValidator.validate(r.supplier(), r.receiver()))
+                                .isEmpty());
     }
 
     @Test

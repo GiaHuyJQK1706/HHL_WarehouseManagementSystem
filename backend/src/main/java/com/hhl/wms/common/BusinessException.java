@@ -54,6 +54,11 @@ public class BusinessException extends RuntimeException {
         return new BusinessException(ErrorCode.SYSS_1101, HttpStatus.CONFLICT);
     }
 
+    /** 409 SYSS-0014: đơn không ở trạng thái 1 hoặc 3 nên không được in nhãn (FR-07, Q-15). */
+    public static BusinessException labelNotAllowed() {
+        return new BusinessException(ErrorCode.SYSS_0014, HttpStatus.CONFLICT);
+    }
+
     public ErrorCode getErrorCode() {
         return errorCode;
     }

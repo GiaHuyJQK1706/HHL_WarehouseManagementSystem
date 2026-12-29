@@ -151,10 +151,16 @@ public class GlobalExceptionHandler {
         return item(fe.getField(), fe);
     }
 
-    /** Message của constraint là mã lỗi; message lạ (constraint quên đặt mã) quy về SYSS-0005. */
+    /**
+     * Message của constraint là mã lỗi, có thể kèm tham số sau dấu {@code |} (C-03): {@code
+     * "SYSS-0010|10 đơn hàng"}. Message lạ (constraint quên đặt mã) quy về SYSS-0005.
+     */
     private static FieldErrorItem item(String field, MessageSourceResolvable error) {
-        ErrorCode code = ErrorCode.fromCode(error.getDefaultMessage()).orElse(ErrorCode.SYSS_0005);
-        return item(field, code);
+        String[] parts = String.valueOf(error.getDefaultMessage()).split("\\|", 2);
+        ErrorCode code = ErrorCode.fromCode(parts[0]).orElse(ErrorCode.SYSS_0005);
+        return parts.length == 1
+                ? item(field, code)
+                : new FieldErrorItem(field, code.code(), code.format(parts[1]));
     }
 
     private static FieldErrorItem item(String field, ErrorCode code) {

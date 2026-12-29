@@ -1,18 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
 
 import { getErrorMessage } from '@/utils/apiError'
 import http from '../http'
 import { importOrders } from '../imports'
+import { httpError, json } from './httpError'
 
 const file = new File(['x'], 'don_hang.xlsx')
-const json = (body: unknown) => new Blob([JSON.stringify(body)], { type: 'application/json' })
-
-function httpError(status: number, data: Blob, headers: Record<string, string> = {}) {
-  const config = { headers: new AxiosHeaders() }
-  const response = { status, data, headers, config, statusText: '' } as AxiosResponse
-  return new AxiosError(String(status), undefined, undefined, undefined, response)
-}
 
 describe('importOrders (API-09)', () => {
   afterEach(() => vi.restoreAllMocks())

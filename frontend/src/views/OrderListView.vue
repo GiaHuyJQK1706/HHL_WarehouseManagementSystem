@@ -2,8 +2,9 @@
 // SCR-02 Danh sách đơn hàng (thiết kế 2.5.2, F-02, API-04 / API-02)
 import { computed, onMounted, reactive, ref } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 
+import { exportLabels } from '@/api/labels'
 import { fetchWarehouses } from '@/api/masterData'
 import { searchOrders } from '@/api/orders'
 import type { OrderListItem, Warehouse } from '@/api/types'
@@ -23,6 +24,7 @@ import {
 } from '@/stores/orderSearch'
 import { getErrorMessage, isClientError, toFieldErrors } from '@/utils/apiError'
 import { EMPTY, formatDateTime } from '@/utils/date'
+import { saveBlob } from '@/utils/download'
 
 const LIMITS = { orderCode: 15, phone: 11 } as const
 const DIGITS = /^[0-9]*$/
@@ -94,6 +96,9 @@ async function load() {
       return
     }
     items.value = res.items
+    // Đơn đã chọn mà nay được giao / hoàn thì không in nhãn được nữa. Phải bỏ chọn giúp người dùng,
+    // vì checkbox của đơn đó đã bị khóa.
+    search.unselect(res.items.filter((i) => !isLabelable(i.status)).map((i) => i.orderCode))
     total.value = res.totalItems
   } catch (error) {
     if (current !== latestLoad) return
@@ -156,7 +161,7 @@ function onToggle(item: OrderListItem, checked: boolean) {
 
 function onToggleAll(checked: boolean) {
   if (!checked) {
-    search.unselectAll(items.value)
+    search.unselect(items.value.map((i) => i.orderCode))
   } else if (!search.selectAll(items.value)) {
     ElMessage.error(TOO_MANY)
   }
@@ -164,6 +169,48 @@ function onToggleAll(checked: boolean) {
 
 /** ⑩ Bật khi đã chọn 1–10 đơn (NV-03). */
 const canExportLabels = computed(() => selectedCount.value > 0 && selectedCount.value <= MAX_LABELS)
+const exporting = ref(false)
+
+/**
+ * ⑩ Xuất nhãn các đơn đã chọn, theo thứ tự chọn. Tải xong thì bỏ chọn để chọn tiếp lượt sau; chỉ bỏ
+ * các đơn vừa xuất, vì trong lúc chờ người dùng có thể đã chọn thêm đơn khác.
+ */
+async function onExportLabels() {
+  const codes = [...selected.value.keys()]
+  exporting.value = true
+  try {
+    const { file, fileName } = await exportLabels(codes)
+    saveBlob(file, fileName)
+    search.unselect(codes)
+    ElMessage.success(`Đã xuất nhãn ${codes.length} đơn`)
+  } catch (error) {
+    onExportFailed(error, codes)
+  } finally {
+    exporting.value = false
+  }
+}
+
+/**
+ * BE từ chối cả lần xuất nếu có đơn không tồn tại hoặc sai trạng thái (Q-11), thường do người khác
+ * vừa giao đơn đó. Báo rõ đơn nào và bỏ chọn chúng: đơn lỗi có thể nằm ở trang khác nên người dùng
+ * khó tự tìm; các đơn còn lại vẫn được chọn để bấm xuất lại.
+ */
+function onExportFailed(error: unknown, codes: string[]) {
+  const fieldErrors = toFieldErrors(error)
+  const rejected = codes.filter((_, i) => fieldErrors[`orderCodes[${i}]`])
+  if (!rejected.length) {
+    // Lỗi cả danh sách (SYSS-0010/0011) nằm ở field orderCodes; còn lại là lỗi hệ thống.
+    ElMessage.error(fieldErrors.orderCodes ?? getErrorMessage(error))
+    return
+  }
+  search.unselect(rejected)
+  load()
+  ElMessageBox.alert(
+    `Chưa xuất nhãn đơn nào. Đã bỏ chọn ${rejected.length} đơn không hợp lệ: ${rejected.join(', ')}.`,
+    getErrorMessage(error),
+    { type: 'error', confirmButtonText: 'Đóng' },
+  ).catch(() => {}) // đóng bằng phím Esc hoặc nút X
+}
 
 /** ⑧ Popup import POP-01. */
 const importVisible = ref(false)
@@ -175,11 +222,6 @@ function onImported() {
 
 /** ⑨ Dialog điều phối DLG-01. Chạy xong thì tìm lại với điều kiện và trang đang có. */
 const dispatchVisible = ref(false)
-
-/** ⑩ thuộc task 5.9 Xuất nhãn. */
-function notYet(feature: string) {
-  ElMessage.info(`${feature}: chức năng đang được phát triển`)
-}
 
 const dash = (v: string | null | undefined) => v || EMPTY
 
@@ -276,7 +318,12 @@ onMounted(async () => {
         <el-button type="warning" data-test="dispatch" @click="dispatchVisible = true">
           Điều phối
         </el-button>
-        <el-button :disabled="!canExportLabels" data-test="labels" @click="notYet('Xuất nhãn')">
+        <el-button
+          :disabled="!canExportLabels"
+          :loading="exporting"
+          data-test="labels"
+          @click="onExportLabels"
+        >
           Xuất nhãn ({{ selectedCount }}/{{ MAX_LABELS }})
         </el-button>
         <span class="total" data-test="total">Tổng: {{ total }} đơn</span>
