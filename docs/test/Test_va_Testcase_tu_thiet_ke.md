@@ -47,7 +47,7 @@ Prototype Java 21 + Apache POI 5.4.1 + ZXing 3.5.3 (`WmsExcel.java`) đọc/ghi 
 
 | # | Kiểm tra | Kết quả |
 |---|---|---|
-| IM-01 | File hợp lệ: 2 dòng, 0 lỗi; ô Text giữ đủ `21.028761501460578`; ô số `105.7766` đọc đúng | PASS |
+| IM-01 | File hợp lệ: 4 dòng (dòng 3, 4 là dữ liệu giả), 0 lỗi; ô Text giữ đủ `21.028761501460578`; ô số `105.7766` đọc đúng | PASS |
 | IM-02 | Dòng trống bị bỏ qua; dòng lỗi báo đúng số dòng Excel (3, 5) | PASS |
 | IM-03 | Nội dung "Thông tin lỗi" đúng quy tắc gộp của SRS | PASS |
 | IM-04 | File lỗi giữ đủ dòng, có cột N, dòng hợp lệ để trống N | PASS |

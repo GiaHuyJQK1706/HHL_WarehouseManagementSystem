@@ -61,9 +61,11 @@ rows = [['HƯỚNG DẪN NHẬP FILE IMPORT ĐƠN HÀNG'], [],
         ['4. SĐT nhập dạng chữ (giữ số 0 đầu). Tọa độ dùng dấu chấm thập phân, ví dụ 21.0285.'],
         [], ['Cột', 'Tiêu đề', 'Quy tắc']]
 rows += [[c, h, note] for c, h, _, note, _ in COLS]
-rows += [[], ['Ví dụ 1 dòng hợp lệ (không copy dòng này sang sheet DuLieu nếu không muốn tạo đơn):'],
+rows += [[], ['Ví dụ 2 dòng hợp lệ, dòng 2 là dữ liệu giả (không copy các dòng này sang sheet DuLieu nếu không muốn tạo đơn):'],
          ['1', 'Shop XYZ', '20 Hoàng Quốc Việt, Cầu Giấy, Hà Nội', '0933444555', 'xyz@shop.vn', '21.0465', '105.8008',
-          'Lê Văn Cường', '10 Nghĩa Tân, Cầu Giấy, Hà Nội', '0966111222', 'cuong.le@gmail.com', '21.0450', '105.7920']]
+          'Lê Văn Cường', '10 Nghĩa Tân, Cầu Giấy, Hà Nội', '0966111222', 'cuong.le@gmail.com', '21.0450', '105.7920'],
+         ['2', 'NCC Ví Dụ A', 'Số 1 đường Ví Dụ, tỉnh Không Có Thật', '0000000101', 'ncc-a@example.com', '21.0133', '105.8133',
+          'BNH Ví Dụ A', 'Số 2 đường Ví Dụ, tỉnh Không Có Thật', '0000000201', 'bnh-a@example.com', '21.0362', '105.7906']]
 for r in rows: g.append(r)
 g['A1'].font = font(13, True); g.column_dimensions['A'].width = 8; g.column_dimensions['B'].width = 16; g.column_dimensions['C'].width = 70
 for c in 'ABC': g[f'{c}8'].font = font(10, True); g[f'{c}8'].fill = HEAD_FILL
