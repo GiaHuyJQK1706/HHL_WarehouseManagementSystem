@@ -47,6 +47,17 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.errors[?(@.field=='phone')].code").value("SYSS-0003"));
     }
 
+    /** C-03: tham số sau dấu "|" được đưa vào nội dung SYSS-0010, không lộ ra mã lỗi. */
+    @Test
+    void constraintMessageCanCarryTheLimit() throws Exception {
+        String body = "{\"name\":\"An\",\"codes\":[\"a\",\"b\",\"c\"]}";
+        mvc.perform(post("/dummy").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("codes"))
+                .andExpect(jsonPath("$.errors[0].code").value("SYSS-0010"))
+                .andExpect(jsonPath("$.errors[0].message").value("Giá trị vượt quá quy định 2 mã"));
+    }
+
     @Test
     void cm04_businessExceptionKeepsStatusAndCode() throws Exception {
         mvc.perform(get("/dummy/conflict"))
@@ -127,7 +138,8 @@ class GlobalExceptionHandlerTest {
 
     record DummyRequest(
             @NotBlank(message = "SYSS-0011") String name,
-            @Size(max = 11, message = "SYSS-0003") String phone) {}
+            @Size(max = 11, message = "SYSS-0003") String phone,
+            @Size(max = 2, message = "SYSS-0010|2 mã") List<String> codes) {}
 
     @RestController
     static class DummyController {
