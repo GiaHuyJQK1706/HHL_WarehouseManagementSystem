@@ -5,8 +5,8 @@ ON CONFLICT (seq_date) DO UPDATE SET last_value = order_sequence.last_value + 6,
 RETURNING last_value;
 INSERT INTO orders (order_code, status, supplier_name, supplier_address, supplier_phone, supplier_email, supplier_lat, supplier_lon,
   receiver_name, receiver_address, receiver_phone, receiver_email, receiver_lat, receiver_lon, created_at, created_by)
-SELECT format('DH-261203-%s', lpad(g::text,5,'0')), 0, 'NCC '||g, 'Địa chỉ NCC', '0912345678', 'ncc@x.vn', 21.0, 105.8,
-  'BNH '||g, 'Địa chỉ BNH', '098765432'||g, 'bnh@x.vn', 21.027 + g*0.001, 105.785, timestamptz '2026-12-03 08:00+07' + g*interval '1 min', 'user01'
+SELECT format('DH-261203-%s', lpad(g::text,5,'0')), 0, 'NCC '||g, 'Địa chỉ NCC', '0000000103', 'ncc@example.com', 21.0, 105.8,
+  'BNH '||g, 'Địa chỉ BNH', '000000020'||g, 'bnh@example.com', 21.027 + g*0.001, 105.785, timestamptz '2026-12-03 08:00+07' + g*interval '1 min', 'user01'
 FROM generate_series(1,6) g;
 INSERT INTO order_history (order_id, warehouse_id, status, fail_reason_code, performed_by, performed_at)
 SELECT id, NULL, 0, NULL, created_by, created_at FROM orders WHERE order_code = ANY(ARRAY['DH-261203-00001','DH-261203-00002','DH-261203-00003','DH-261203-00004','DH-261203-00005','DH-261203-00006']);

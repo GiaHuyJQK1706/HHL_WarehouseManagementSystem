@@ -56,11 +56,11 @@ page('scr01',f'''<div style="height:640px;display:flex;align-items:center;justif
 <span class="btn p" style="justify-content:center;width:340px">{N(4)}Đăng nhập</span></div></div></div>''',640)
 
 # SCR-02 List
-rows=[('DH-261130-00012','30/11/2026 15:02','s0','0 · Đơn hàng mới','','','Cty May Hà Nội','12 Láng Hạ, Đống Đa<br>0912345678 · lienhe@mayhn.vn','Nguyễn Văn An','45 Cầu Giấy<br>0987654321 · an@gmail.com','','','0',''),
-('DH-261130-00003','30/11/2026 09:15','s1','1 · Lưu kho','K-TTT','Kho Tôn Thất Thuyết','Cty ABC','5 Trần Duy Hưng<br>0901111222','Trần Thị Bình','8 Duy Tân<br>0977000111','30/11/2026 09:20','','0',''),
-('DH-261129-00041','29/11/2026 16:40','s3','3 · Giao thất bại','K-ND','Kho Nghĩa Đô','Shop XYZ','20 Hoàng Quốc Việt<br>0933444555','Lê Văn Cường','10 Nghĩa Tân<br>0966111222','29/11/2026 17:00','30/11/2026 10:05','2',''),
-('DH-261128-00007','28/11/2026 08:30','s2','2 · Giao thành công','K-LH','Kho Láng Hạ','Cty DEF','1 Thái Hà<br>0944555666','Phạm Thu Dung','99 Chùa Láng<br>0955666777','28/11/2026 08:40','29/11/2026 14:10','0',''),
-('DH-261125-00002','25/11/2026 10:00','s4','4 · Hoàn hàng','K-MD','Kho Miếu Đầm','Cty GHI','3 Mễ Trì<br>0922333444','Hoàng Minh Đức','7 Lê Đức Thọ<br>0911222333','25/11/2026 10:20','28/11/2026 09:00','3','29/11/2026 10:00')]
+rows=[('DH-261130-00012','30/11/2026 15:02','s0','0 · Đơn hàng mới','','','NCC Ví Dụ C','Số 5 đường Ví Dụ<br>0000000103 · ncc-c@example.com','BNH Ví Dụ C','Số 6 đường Ví Dụ<br>0000000203 · bnh-c@example.com','','','0',''),
+('DH-261130-00003','30/11/2026 09:15','s1','1 · Lưu kho','K-TTT','Kho Tôn Thất Thuyết','NCC Ví Dụ E','Số 9 đường Ví Dụ<br>0000000105','BNH Ví Dụ E','Số 10 đường Ví Dụ<br>0000000205','30/11/2026 09:20','','0',''),
+('DH-261129-00041','29/11/2026 16:40','s3','3 · Giao thất bại','K-ND','Kho Nghĩa Đô','NCC Ví Dụ A','Số 1 đường Ví Dụ<br>0000000101','BNH Ví Dụ A','Số 2 đường Ví Dụ<br>0000000201','29/11/2026 17:00','30/11/2026 10:05','2',''),
+('DH-261128-00007','28/11/2026 08:30','s2','2 · Giao thành công','K-LH','Kho Láng Hạ','NCC Ví Dụ F','Số 11 đường Ví Dụ<br>0000000106','BNH Ví Dụ F','Số 12 đường Ví Dụ<br>0000000206','28/11/2026 08:40','29/11/2026 14:10','0',''),
+('DH-261125-00002','25/11/2026 10:00','s4','4 · Hoàn hàng','K-MD','Kho Miếu Đầm','NCC Ví Dụ G','Số 13 đường Ví Dụ<br>0000000107','BNH Ví Dụ G','Số 14 đường Ví Dụ<br>0000000207','25/11/2026 10:20','28/11/2026 09:00','3','29/11/2026 10:00')]
 tr=''
 for i,r in enumerate(rows):
     tr+=f'<tr><td><span class="cb{" on" if i in (1,2) else ""}"{' style="background:#e5e7eb;border-color:#c9cdd4"' if i in (0,3,4) else ""}></span></td><td><a>{r[0]}</a></td><td>{r[1]}</td><td><span class="tag {r[2]}">{r[3]}</span></td><td>{r[4]}</td><td>{r[5]}</td><td><b>{r[6]}</b><br>{r[7]}</td><td><b>{r[8]}</b><br>{r[9]}</td><td>{r[10]}</td><td>{r[11]}</td><td style="text-align:center">{r[12]}</td><td>{r[13]}</td></tr>'
@@ -84,9 +84,9 @@ page('dlg01',f'''<div style="height:300px;background:#64748b;display:flex;align-
 # SCR-03 Create
 def party(base,title,err=False):
     return f'''<div class="card"><h3>{title}</h3><div style="display:flex;flex-direction:column;gap:10px">
-{fld(base,'Tên','Cty May Hà Nội' if base==1 else 'Nguyễn Văn An',True,514,True)}
-{fld(base+1,'Địa chỉ','12 Láng Hạ, Đống Đa, Hà Nội' if base==1 else '45 Cầu Giấy, Hà Nội',True,514,True)}
-<div class="row" style="align-items:flex-start">{fld(base+2,'Số điện thoại','09123a5678' if err else ('0912345678' if base==1 else '0987654321'),True,250,True,'SYSS-0004: Chuỗi chỉ bao gồm số' if err else None)}{fld(base+3,'Email','lienhe@mayhn.vn' if base==1 else '',False,250,base==1)}</div>
+{fld(base,'Tên','NCC Ví Dụ C' if base==1 else 'BNH Ví Dụ C',True,514,True)}
+{fld(base+1,'Địa chỉ','Số 5 đường Ví Dụ, tỉnh Không Có Thật' if base==1 else 'Số 6 đường Ví Dụ, tỉnh Không Có Thật',True,514,True)}
+<div class="row" style="align-items:flex-start">{fld(base+2,'Số điện thoại','00000a0103' if err else ('0000000103' if base==1 else '0000000203'),True,250,True,'SYSS-0004: Chuỗi chỉ bao gồm số' if err else None)}{fld(base+3,'Email','ncc-c@example.com' if base==1 else '',False,250,base==1)}</div>
 <div class="row" style="align-items:flex-start">{fld(base+4,'Vĩ độ','21.0133' if base==1 else '21.0362',True,250,True)}{fld(base+5,'Kinh độ','105.8133' if base==1 else '105.7906',True,250,True)}</div></div></div>'''
 page('scr03',f'''{hdr('Đơn hàng')}<div class="page"><div class="title">Tạo đơn hàng</div>
 <div class="note" style="margin:-6px 0 10px">Mã đơn, ngày tạo và trạng thái "0 · Đơn hàng mới" do hệ thống tự sinh khi lưu. (<span class="req">*</span>) bắt buộc nhập.</div>
@@ -108,8 +108,8 @@ ht=''.join(f'<tr><td>{a}</td><td><span class="tag {b}">{c}</span></td><td>{d}</t
 page('scr04',f'''{hdr('Đơn hàng')}<div class="page"><div class="row" style="align-items:center;margin-bottom:12px"><span class="btn">{N(1)}‹ Quay lại</span><div class="title" style="margin:0">Chi tiết đơn hàng <span style="color:#2b6cb0">DH-261129-00041</span></div><span class="tag s3" style="font-size:13px">3 · Giao thất bại</span><span class="btn p" style="margin-left:auto">{N(2)}Xác nhận giao hàng</span></div>
 <div class="grid2"><div class="card"><h3>{N(3)}Thông tin đơn hàng</h3><div class="kv"><b>Mã đơn hàng</b><span>DH-261129-00041</span><b>Ngày tạo đơn</b><span>29/11/2026 16:40:12</span><b>Trạng thái</b><span>3 · Giao thất bại</span><b>Ngày giao hàng</b><span>30/11/2026 10:05:33</span><b>Số lần thất bại</b><span>2</span><b>Ngày hoàn hàng</b><span>–</span></div></div>
 <div class="card"><h3>{N(4)}Thông tin lưu kho</h3><div class="kv"><b>Mã kho</b><span>K-ND</span><b>Tên kho</b><span>Kho Nghĩa Đô</span><b>Địa chỉ kho</b><span>Số 29, đường Nghĩa Đô, phường Nghĩa Đô, quận Cầu Giấy, Hà Nội</span><b>Ngày lưu kho</b><span>29/11/2026 17:00:02</span></div></div>
-<div class="card"><h3>{N(5)}Nhà cung cấp</h3><div class="kv"><b>Tên</b><span>Shop XYZ</span><b>Địa chỉ</b><span>20 Hoàng Quốc Việt, Cầu Giấy</span><b>Số điện thoại</b><span>0933444555</span><b>Email</b><span>xyz@shop.vn</span></div></div>
-<div class="card"><h3>{N(6)}Bên nhận hàng</h3><div class="kv"><b>Tên</b><span>Lê Văn Cường</span><b>Địa chỉ</b><span>10 Nghĩa Tân, Cầu Giấy</span><b>Số điện thoại</b><span>0966111222</span><b>Email</b><span>cuong.le@gmail.com</span></div></div></div>
+<div class="card"><h3>{N(5)}Nhà cung cấp</h3><div class="kv"><b>Tên</b><span>NCC Ví Dụ A</span><b>Địa chỉ</b><span>Số 1 đường Ví Dụ, tỉnh Không Có Thật</span><b>Số điện thoại</b><span>0000000101</span><b>Email</b><span>ncc-a@example.com</span></div></div>
+<div class="card"><h3>{N(6)}Bên nhận hàng</h3><div class="kv"><b>Tên</b><span>BNH Ví Dụ A</span><b>Địa chỉ</b><span>Số 2 đường Ví Dụ, tỉnh Không Có Thật</span><b>Số điện thoại</b><span>0000000201</span><b>Email</b><span>bnh-a@example.com</span></div></div></div>
 <div class="card"><h3>{N(7)}Lịch sử đơn hàng (mới nhất trước)</h3><table><tr><th>Thời gian</th><th>Trạng thái</th><th>Mã kho</th><th>Lý do giao thất bại</th><th>Người thực hiện</th></tr>{ht}</table></div></div>''',820)
 
 # POP-02 Delivery
