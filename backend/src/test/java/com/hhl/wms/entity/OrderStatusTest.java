@@ -16,6 +16,14 @@ class OrderStatusTest {
         assertThat(OrderStatus.RETURNED.canConfirmDelivery()).isFalse();
     }
 
+    /** Q-11: chỉ in nhãn đơn trạng thái 1 và 3. */
+    @Test
+    void onlyStoredOrFailedCanPrintLabel() {
+        assertThat(OrderStatus.values())
+                .filteredOn(OrderStatus::canPrintLabel)
+                .containsExactly(OrderStatus.STORED, OrderStatus.FAILED);
+    }
+
     @Test
     void converterRoundTripsSmallint() {
         OrderStatusConverter converter = new OrderStatusConverter();
