@@ -1,6 +1,7 @@
 import { isAxiosError } from 'axios'
 
 import { fileNameFrom } from '@/utils/download'
+import { withJsonBody } from './blob'
 import http from './http'
 import type { ApiResponse, ImportResult } from './types'
 
@@ -45,16 +46,4 @@ export async function importOrders(file: File): Promise<ImportOutcome> {
     }
     throw await withJsonBody(error)
   }
-}
-
-/** Đổi body lỗi từ Blob về JSON để `getErrorMessage` / `toFieldErrors` đọc được như API khác. */
-async function withJsonBody(error: unknown): Promise<unknown> {
-  if (isAxiosError(error) && error.response?.data instanceof Blob) {
-    try {
-      error.response.data = JSON.parse(await error.response.data.text())
-    } catch {
-      // Không phải JSON (vd. trang lỗi HTML của Nginx): getErrorMessage sẽ báo SYSS-0002.
-    }
-  }
-  return error
 }
