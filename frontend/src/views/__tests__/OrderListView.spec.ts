@@ -1,17 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import ElementPlus, { ElMessage } from 'element-plus'
+import ElementPlus, { ElMessage, ElMessageBox, type MessageBoxData } from 'element-plus'
 
 import router from '@/router'
+import { httpError } from '@/api/__tests__/httpError'
+import { exportLabels, type LabelFile } from '@/api/labels'
 import { fetchWarehouses } from '@/api/masterData'
 import { searchOrders } from '@/api/orders'
 import type { OrderListItem, PageResponse } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { useOrderSearchStore } from '@/stores/orderSearch'
+import { saveBlob } from '@/utils/download'
 import OrderListView from '../OrderListView.vue'
 
 vi.mock('@/api/orders', () => ({ searchOrders: vi.fn<typeof searchOrders>() }))
+vi.mock('@/api/labels', () => ({ exportLabels: vi.fn<typeof exportLabels>() }))
+vi.mock('@/utils/download', () => ({ saveBlob: vi.fn<typeof saveBlob>() }))
 vi.mock('@/api/masterData', () => ({ fetchWarehouses: vi.fn<typeof fetchWarehouses>() }))
 
 const party = { name: 'Cty ABC', address: '5 Trần Duy Hưng', phone: '0901111222', email: null }
@@ -67,6 +72,8 @@ describe('OrderListView (SCR-02)', () => {
       managedWarehouseCodes: ['K-MD'],
     })
     vi.mocked(searchOrders).mockReset()
+    vi.mocked(exportLabels).mockReset()
+    vi.mocked(saveBlob).mockReset()
     vi.mocked(fetchWarehouses).mockReset().mockResolvedValue([])
     vi.restoreAllMocks()
   })
@@ -190,6 +197,115 @@ describe('OrderListView (SCR-02)', () => {
     const again = await mountView()
     expect(searchOrders).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }))
     expect(labelsButton(again).text()).toContain('(1/10)')
+  })
+
+  describe('⑩ Xuất nhãn', () => {
+    const labels: LabelFile = { file: new Blob(['xlsx']), fileName: 'Labels_20261229.xlsx' }
+
+    /** Màn hình có 4 đơn, đã chọn lần lượt các đơn `picks`. */
+    async function mountWithSelected(...picks: number[]) {
+      vi.mocked(searchOrders).mockResolvedValue(pageOf([1, 2, 3, 4].map((n) => order(n))))
+      const wrapper = await mountView()
+      for (const n of picks) await check(wrapper, n)
+      vi.mocked(searchOrders).mockClear()
+      return wrapper
+    }
+
+    it('gửi mã theo thứ tự chọn, tải file rồi bỏ chọn', async () => {
+      const success = vi.spyOn(ElMessage, 'success')
+      vi.mocked(exportLabels).mockResolvedValue(labels)
+      const wrapper = await mountWithSelected(3, 1)
+
+      await labelsButton(wrapper).trigger('click')
+      await flushPromises()
+
+      expect(exportLabels).toHaveBeenCalledWith([order(3).orderCode, order(1).orderCode])
+      expect(saveBlob).toHaveBeenCalledWith(labels.file, 'Labels_20261229.xlsx')
+      expect(success).toHaveBeenCalledWith('Đã xuất nhãn 2 đơn')
+      expect(labelsButton(wrapper).text()).toContain('(0/10)')
+    })
+
+    it('đang xuất: bấm lần nữa không gửi thêm; đơn chọn thêm lúc chờ được giữ lại', async () => {
+      let finish!: (file: LabelFile) => void
+      vi.mocked(exportLabels).mockReturnValue(new Promise((resolve) => (finish = resolve)))
+      const wrapper = await mountWithSelected(1)
+
+      await labelsButton(wrapper).trigger('click')
+      await labelsButton(wrapper).trigger('click')
+      expect(exportLabels).toHaveBeenCalledTimes(1)
+
+      await check(wrapper, 2)
+      finish(labels)
+      await flushPromises()
+      expect([...useOrderSearchStore().selected.keys()]).toEqual([order(2).orderCode])
+      expect(labelsButton(wrapper).attributes('disabled')).toBeUndefined()
+    })
+
+    it('409: báo rõ đơn sai, chỉ bỏ chọn đơn đó, tải lại danh sách, không tải file', async () => {
+      const alert = vi.spyOn(ElMessageBox, 'alert').mockResolvedValue({} as MessageBoxData)
+      vi.mocked(exportLabels).mockRejectedValue(
+        httpError(409, {
+          code: 'SYSS-0014',
+          message: 'Đơn hàng không ở trạng thái cho phép xuất nhãn',
+          errors: [{ field: 'orderCodes[1]', code: 'SYSS-0014', message: '' }],
+        }),
+      )
+      const wrapper = await mountWithSelected(4, 2, 1)
+
+      await labelsButton(wrapper).trigger('click')
+      await flushPromises()
+
+      const [text, title] = alert.mock.calls[0]!
+      expect(title).toBe('SYSS-0014: Đơn hàng không ở trạng thái cho phép xuất nhãn')
+      expect(text).toContain(order(2).orderCode)
+      expect(text).not.toContain(order(4).orderCode)
+      expect([...useOrderSearchStore().selected.keys()]).toEqual([
+        order(4).orderCode,
+        order(1).orderCode,
+      ])
+      expect(searchOrders).toHaveBeenCalledTimes(1)
+      expect(saveBlob).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      [
+        'lỗi cả danh sách',
+        httpError(400, {
+          code: 'SYSS-0002',
+          message: 'Thất bại',
+          errors: [
+            {
+              field: 'orderCodes',
+              code: 'SYSS-0010',
+              message: 'Giá trị vượt quá quy định 10 đơn hàng',
+            },
+          ],
+        }),
+        'SYSS-0010: Giá trị vượt quá quy định 10 đơn hàng',
+      ],
+      ['lỗi hệ thống', httpError(500, '<html>'), 'SYSS-0002: Thất bại'],
+    ])('%s → toast, giữ nguyên đơn đã chọn để thử lại', async (_, failure, message) => {
+      const error = vi.spyOn(ElMessage, 'error')
+      vi.mocked(exportLabels).mockRejectedValue(failure)
+      const wrapper = await mountWithSelected(1, 2)
+
+      await labelsButton(wrapper).trigger('click')
+      await flushPromises()
+
+      expect(error).toHaveBeenCalledWith(message)
+      expect(labelsButton(wrapper).text()).toContain('(2/10)')
+      expect(labelsButton(wrapper).attributes('disabled')).toBeUndefined()
+    })
+
+    it('đơn đã chọn mà vừa được giao xong: tải lại danh sách thì tự bỏ chọn', async () => {
+      const wrapper = await mountWithSelected(1, 2)
+      vi.mocked(searchOrders).mockResolvedValue(pageOf([order(1, 2), order(2)]))
+
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect([...useOrderSearchStore().selected.keys()]).toEqual([order(2).orderCode])
+    })
   })
 
   it('lỗi hệ thống khi tải danh sách → toast SYSS-0002', async () => {

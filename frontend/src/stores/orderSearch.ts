@@ -94,14 +94,11 @@ export const useOrderSearchStore = defineStore('orderSearch', () => {
     return true
   }
 
-  function unselectAll(items: OrderListItem[]) {
+  /** Bỏ chọn theo mã đơn; mã không có trong danh sách chọn thì bỏ qua. */
+  function unselect(orderCodes: string[]) {
     const next = new Map(selected.value)
-    items.forEach((i) => next.delete(i.orderCode))
+    orderCodes.forEach((code) => next.delete(code))
     selected.value = next
-  }
-
-  function clearSelection() {
-    selected.value = new Map()
   }
 
   return {
@@ -116,8 +113,7 @@ export const useOrderSearchStore = defineStore('orderSearch', () => {
     apply,
     toggle,
     selectAll,
-    unselectAll,
-    clearSelection,
+    unselect,
   }
 })
 
