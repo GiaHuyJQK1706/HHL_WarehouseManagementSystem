@@ -19,10 +19,10 @@ class OrderInputValidatorTest {
 
     private static final PartyInput VALID =
             new PartyInput(
-                    "NCC Ví Dụ C",
-                    "Số 5 đường Ví Dụ, tỉnh Không Có Thật",
-                    "0000000103",
-                    "ncc-c@example.com",
+                    "Cty May Hà Nội",
+                    "12 Láng Hạ, Đống Đa, Hà Nội",
+                    "0912345678",
+                    "lienhe@mayhn.vn",
                     "21.0133",
                     "105.8133");
 
@@ -32,18 +32,18 @@ class OrderInputValidatorTest {
                 new PartyInput(
                         "a".repeat(50),
                         "b".repeat(200),
-                        "00000000103",
-                        "a".repeat(38) + "@example.com", // 50 ký tự
+                        "09123456789",
+                        "a".repeat(41) + "@mail.com", // 50 ký tự
                         "-90.000000000000000", // 15 chữ số thập phân
                         "180");
         PartyInput receiver =
                 new PartyInput(
-                        "BNH Ví Dụ C", "Số 6 đường Ví Dụ", "0", "", "90", "-180.000000000000000");
+                        "Nguyễn Văn An", "45 Cầu Giấy", "0", "", "90", "-180.000000000000000");
 
         assertThat(supplier.email()).hasSize(50);
         assertThat(OrderInputValidator.validate(supplier, receiver)).isEmpty();
         // SĐT giữ dạng chuỗi nên không mất số 0 đầu khi lưu.
-        assertThat(supplier.normalized().phone()).isEqualTo("00000000103");
+        assertThat(supplier.normalized().phone()).isEqualTo("09123456789");
         assertThat(receiver.normalized().email()).isNull();
     }
 
@@ -81,17 +81,17 @@ class OrderInputValidatorTest {
                         ErrorCode.SYSS_0003),
                 Arguments.of(
                         "VAL-08",
-                        field(p -> withPhone(p, "00a0000103")),
+                        field(p -> withPhone(p, "09a1234567")),
                         PartyField.PHONE,
                         ErrorCode.SYSS_0004),
                 Arguments.of(
                         "VAL-09",
-                        field(p -> withEmail(p, "ncc-c.example.com")),
+                        field(p -> withEmail(p, "abc.gmail.com")),
                         PartyField.EMAIL,
                         ErrorCode.SYSS_0005),
                 Arguments.of(
                         "VAL-10",
-                        field(p -> withEmail(p, "a".repeat(39) + "@example.com")),
+                        field(p -> withEmail(p, "a".repeat(42) + "@mail.com")),
                         PartyField.EMAIL,
                         ErrorCode.SYSS_0003),
                 Arguments.of(
@@ -180,7 +180,7 @@ class OrderInputValidatorTest {
     void val20_returnsAllErrorsNotOnlyTheFirst() {
         List<OrderFieldError> errors =
                 OrderInputValidator.validate(
-                        withName(VALID, "a".repeat(51)), withEmail(VALID, "ncc-c.example.com"));
+                        withName(VALID, "a".repeat(51)), withEmail(VALID, "abc.gmail.com"));
 
         assertThat(errors)
                 .extracting(OrderFieldError::columnLabel, OrderFieldError::code)
@@ -217,14 +217,14 @@ class OrderInputValidatorTest {
         PartyInput pasted =
                 new PartyInput(
                         "\u00A0An\u00A0",
-                        "Số 6 đường Ví Dụ",
-                        "0000000103\u00A0",
-                        "bnh-c@example.com\u00A0",
+                        "45 Cầu Giấy",
+                        "0912345678\u00A0",
+                        "an@mail.vn\u00A0",
                         "\uFEFF21.0133",
                         "105.8133");
         assertThat(OrderInputValidator.validateParty(pasted)).isEmpty();
         assertThat(pasted.normalized().name()).isEqualTo("An");
-        assertThat(pasted.normalized().phone()).isEqualTo("0000000103");
+        assertThat(pasted.normalized().phone()).isEqualTo("0912345678");
 
         assertThat(OrderInputValidator.validateParty(withName(VALID, "\u00A0 \u00A0")))
                 .containsExactly(Map.entry(PartyField.NAME, ErrorCode.SYSS_0011));

@@ -59,9 +59,9 @@ class OrderDetailIT {
                                supplier_lat, supplier_lon,
                                receiver_name, receiver_address, receiver_phone,
                                receiver_lat, receiver_lon, created_at, created_by)
-                        VALUES (?, 0, 'NCC Ví Dụ A', 'Số 1 đường Ví Dụ', '0000000101', 'ncc-a@example.com',
+                        VALUES (?, 0, 'Shop XYZ', '20 Hoàng Quốc Việt', '0933444555', 'xyz@shop.vn',
                                21.046, 105.796,
-                               'BNH Ví Dụ A', 'Số 2 đường Ví Dụ', '0000000201',
+                               'Lê Văn Cường', '10 Nghĩa Tân', '0966111222',
                                21.045, 105.792, ?, 'user01')
                         RETURNING id
                         """,
@@ -81,9 +81,9 @@ class OrderDetailIT {
                 .andExpect(jsonPath("$.data.status").value(0))
                 .andExpect(jsonPath("$.data.canConfirmDelivery").value(false))
                 .andExpect(jsonPath("$.data.warehouse").value(nullValue()))
-                .andExpect(jsonPath("$.data.supplier.email").value("ncc-a@example.com"))
+                .andExpect(jsonPath("$.data.supplier.email").value("xyz@shop.vn"))
                 .andExpect(jsonPath("$.data.supplier.latitude").value(21.046))
-                .andExpect(jsonPath("$.data.receiver.name").value("BNH Ví Dụ A"))
+                .andExpect(jsonPath("$.data.receiver.name").value("Lê Văn Cường"))
                 .andExpect(jsonPath("$.data.receiver.email").value(nullValue()))
                 .andExpect(jsonPath("$.data.receiver.longitude").value(105.792))
                 .andExpect(jsonPath("$.data.histories.length()").value(1))

@@ -43,7 +43,7 @@ Kết quả chạy thử V1 → V3 trên DB trống: đúng 20 / 5950 / 5 / 4 / 
 
 ### 2.10.7 Kiểm thử file (prototype)
 
-Prototype Java 21 + Apache POI 5.4.1 + ZXing 3.5.3 (`WmsExcel.java`) đọc/ghi đúng 4 template trên, dùng lại ở bước Coding. Kết quả **10/10 PASS**; ngoài ra nhãn được in ra PDF rồi **quét lại** bằng ZXing: Code128 đọc ra `DH-261207-00001`, QR đọc ra `https://wms.example.com/orders/DH-261207-00001`.
+Prototype Java 21 + Apache POI 5.4.1 + ZXing 3.5.3 (`WmsExcel.java`) đọc/ghi đúng 4 template trên, dùng lại ở bước Coding. Kết quả **10/10 PASS**; ngoài ra nhãn được in ra PDF rồi **quét lại** bằng ZXing: Code128 đọc ra `DH-261207-00001`, QR đọc ra `https://wms.example.vn/orders/DH-261207-00001`.
 
 | # | Kiểm tra | Kết quả |
 |---|---|---|

@@ -874,8 +874,8 @@ Sắp xếp cố định `createdAt` giảm dần, rồi `id` giảm dần. Bỏ
       "orderCode": "DH-261129-00041", "createdAt": "2026-11-29T16:40:12+07:00",
       "status": 3, "statusName": "Giao thất bại",
       "warehouse": { "code": "K-ND", "name": "Kho Nghĩa Đô" },
-      "supplier": { "name": "NCC Ví Dụ A", "address": "Số 1 đường Ví Dụ, tỉnh Không Có Thật", "phone": "0000000101", "email": "ncc-a@example.com" },
-      "receiver": { "name": "BNH Ví Dụ A", "address": "Số 2 đường Ví Dụ, tỉnh Không Có Thật", "phone": "0000000201", "email": "bnh-a@example.com" },
+      "supplier": { "name": "Shop XYZ", "address": "20 Hoàng Quốc Việt, Cầu Giấy", "phone": "0933444555", "email": "xyz@shop.vn" },
+      "receiver": { "name": "Lê Văn Cường", "address": "10 Nghĩa Tân, Cầu Giấy", "phone": "0966111222", "email": "cuong.le@gmail.com" },
       "storedAt": "2026-11-29T17:00:02+07:00", "deliveredAt": "2026-11-30T10:05:33+07:00",
       "failCount": 2, "returnedAt": null } ] } }
 ```
@@ -923,9 +923,9 @@ Request: 2 object `supplier`, `receiver` cùng cấu trúc.
 | longitude | number | ✔ | −180 → 180 | SYSS-0011, SYSS-0005, SYSS-0006, SYSS-0007 |
 
 ```json
-{ "supplier": { "name": "NCC Ví Dụ C", "address": "Số 5 đường Ví Dụ, tỉnh Không Có Thật", "phone": "0000000103",
-                "email": "ncc-c@example.com", "latitude": 21.0133, "longitude": 105.8133 },
-  "receiver": { "name": "BNH Ví Dụ C", "address": "Số 6 đường Ví Dụ, tỉnh Không Có Thật", "phone": "0000000203",
+{ "supplier": { "name": "Cty May Hà Nội", "address": "12 Láng Hạ, Đống Đa, Hà Nội", "phone": "0912345678",
+                "email": "lienhe@mayhn.vn", "latitude": 21.0133, "longitude": 105.8133 },
+  "receiver": { "name": "Nguyễn Văn An", "address": "45 Cầu Giấy, Hà Nội", "phone": "0987654321",
                 "email": null, "latitude": 21.0362, "longitude": 105.7906 } }
 ```
 
@@ -962,9 +962,9 @@ Path `orderCode`: sai định dạng `^DH-\d{6}-\d{5}$` hoặc không tồn tạ
                    "address": "Số 29, đường Nghĩa Đô, phường Nghĩa Đô, quận Cầu Giấy, thành phố Hà Nội" },
     "storedAt": "2026-11-29T17:00:02+07:00", "deliveredAt": "2026-11-30T10:05:33+07:00",
     "failCount": 2, "returnedAt": null,
-    "supplier": { "name": "NCC Ví Dụ A", "address": "…", "phone": "0000000101", "email": "ncc-a@example.com",
+    "supplier": { "name": "Shop XYZ", "address": "…", "phone": "0933444555", "email": "xyz@shop.vn",
                   "latitude": 21.046, "longitude": 105.796 },
-    "receiver": { "name": "BNH Ví Dụ A", "address": "…", "phone": "0000000201", "email": "bnh-a@example.com",
+    "receiver": { "name": "Lê Văn Cường", "address": "…", "phone": "0966111222", "email": "cuong.le@gmail.com",
                   "latitude": 21.045, "longitude": 105.792 },
     "histories": [
       { "performedAt": "2026-11-30T10:05:33+07:00", "status": 3, "statusName": "Giao thất bại",
@@ -1899,13 +1899,13 @@ Trân trọng cảm ơn.
 
 ```
 From: WMS <no-reply@wms.local>
-To: bnh-a@example.com
+To: cuong.le@gmail.com
 Subject: [WMS] Thông báo hoàn trả đơn hàng DH-261204-00001
 
-Xin chào BNH Ví Dụ A, bạn có đơn hàng từ
+Xin chào Lê Văn Cường, bạn có đơn hàng từ
 Mã đơn: DH-261204-00001
-Người gửi: NCC Ví Dụ A
-Địa chỉ gửi: Số 1 đường Ví Dụ, tỉnh Không Có Thật
+Người gửi: Shop XYZ
+Địa chỉ gửi: 20 Hoàng Quốc Việt, Cầu Giấy
 Do đã quá 3 lần thực hiện giao hàng không thành công. Đơn hàng của bạn sẽ được hoàn trả về người gửi hàng.
 Trân trọng cảm ơn.
 ```

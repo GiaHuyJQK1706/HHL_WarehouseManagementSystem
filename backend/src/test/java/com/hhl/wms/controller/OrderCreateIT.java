@@ -40,11 +40,11 @@ class OrderCreateIT {
 
     private static final String VALID =
             """
-            { "supplier": { "name": "  NCC Ví Dụ C ", "address": "Số 5 đường Ví Dụ, tỉnh Không Có Thật",
-                            "phone": "0000000103", "email": "ncc-c@example.com",
+            { "supplier": { "name": "  Cty May Hà Nội ", "address": "12 Láng Hạ, Đống Đa, Hà Nội",
+                            "phone": "0912345678", "email": "lienhe@mayhn.vn",
                             "latitude": 21.0133, "longitude": 105.8133 },
-              "receiver": { "name": "BNH Ví Dụ C", "address": "Số 6 đường Ví Dụ, tỉnh Không Có Thật",
-                            "phone": "0000000203", "email": " ",
+              "receiver": { "name": "Nguyễn Văn An", "address": "45 Cầu Giấy, Hà Nội",
+                            "phone": "0987654321", "email": " ",
                             "latitude": "-90.000000000000000", "longitude": 180 } }
             """;
 
@@ -85,7 +85,7 @@ class OrderCreateIT {
         assertThat(row.get("warehouse_id")).isNull();
         assertThat(row.get("created_by")).isEqualTo("user01");
         // Lưu bản đã trim; email chỉ có khoảng trắng → NULL.
-        assertThat(row.get("supplier_name")).isEqualTo("NCC Ví Dụ C");
+        assertThat(row.get("supplier_name")).isEqualTo("Cty May Hà Nội");
         assertThat(row.get("receiver_email")).isNull();
         assertThat(row.get("receiver_lat")).isEqualTo(-90.0);
         assertThat(row.get("receiver_lon")).isEqualTo(180.0);

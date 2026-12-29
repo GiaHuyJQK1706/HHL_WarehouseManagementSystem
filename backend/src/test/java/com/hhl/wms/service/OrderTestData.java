@@ -44,8 +44,8 @@ class OrderTestData {
                 INSERT INTO orders (order_code, supplier_name, supplier_address, supplier_phone,
                        supplier_lat, supplier_lon, receiver_name, receiver_address, receiver_phone,
                        receiver_lat, receiver_lon, created_at, created_by)
-                SELECT ?, 'NCC', 'Đường Ví Dụ', '0000000103', 21.0, 105.8,
-                       'BNH', 'Đường Ví Dụ', '0000000203', latitude, longitude, ?, 'it'
+                SELECT ?, 'NCC', 'Hà Nội', '0912345678', 21.0, 105.8,
+                       'BNH', 'Hà Nội', '0987654321', latitude, longitude, ?, 'it'
                   FROM warehouse WHERE code = ?
                 RETURNING id
                 """,

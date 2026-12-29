@@ -17,7 +17,7 @@ const CODE = 'DH-261129-00041'
 
 /** Đơn trên mockup SCR-04: giao thất bại 2 lần ở kho K-ND. */
 function order(overrides: Partial<OrderDetail> = {}): OrderDetail {
-  const party = { address: 'Số 1 đường Ví Dụ', latitude: 21, longitude: 105.8 }
+  const party = { address: '20 Hoàng Quốc Việt', latitude: 21, longitude: 105.8 }
   return {
     orderCode: CODE,
     createdAt: '2026-11-29T16:40:12+07:00',
@@ -29,8 +29,8 @@ function order(overrides: Partial<OrderDetail> = {}): OrderDetail {
     deliveredAt: '2026-11-30T10:05:33+07:00',
     failCount: 2,
     returnedAt: null,
-    supplier: { ...party, name: 'NCC Ví Dụ A', phone: '0000000101', email: 'ncc-a@example.com' },
-    receiver: { ...party, name: 'BNH Ví Dụ A', phone: '0000000201', email: null },
+    supplier: { ...party, name: 'Shop XYZ', phone: '0933444555', email: 'xyz@shop.vn' },
+    receiver: { ...party, name: 'Lê Văn Cường', phone: '0966111222', email: null },
     histories: [
       {
         performedAt: '2026-11-30T10:05:33+07:00',
@@ -89,7 +89,7 @@ describe('OrderDetailView (SCR-04)', () => {
     expect(cards[0]).toContain('3 · Giao thất bại')
     expect(cards[0]).toContain('Ngày hoàn hàng–')
     expect(cards[1]).toContain('Số 29, đường Nghĩa Đô')
-    expect(cards[2]).toContain('ncc-a@example.com')
+    expect(cards[2]).toContain('xyz@shop.vn')
     expect(cards[3]).toContain('Email–')
 
     const rows = wrapper.findAll('[data-test=histories] tbody tr').map((r) => r.text())
@@ -130,7 +130,7 @@ describe('OrderDetailView (SCR-04)', () => {
     await wrapper.find('[data-test=retry]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-test=failure]').exists()).toBe(false)
-    expect(wrapper.text()).toContain('NCC Ví Dụ A')
+    expect(wrapper.text()).toContain('Shop XYZ')
   })
 
   it('đổi mã trên URL: tải đơn mới, bỏ response của mã cũ về muộn', async () => {
