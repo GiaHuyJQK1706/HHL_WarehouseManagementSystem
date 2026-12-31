@@ -48,8 +48,7 @@ public class ReturnMailSender {
                     log.warn("[RETURN] NO_EMAIL {} {}", order.orderCode(), kind);
                     continue;
                 }
-                // SMTP sập thì ngừng thử, chỉ ghi mã đơn chưa gửi: mỗi lần thử có thể mất 5–10
-                // giây.
+                // SMTP sập thì ngừng thử (mỗi lần có thể chờ 5–10 giây), chỉ ghi mã đơn.
                 if (smtpDown >= props.smtpDownThreshold()) {
                     failed++;
                     log.warn("[RETURN] SMTP_DOWN {} {}", order.orderCode(), kind);

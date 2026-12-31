@@ -63,8 +63,9 @@ public record HistoryEntry(
         return new HistoryEntry(orderId, warehouseId, OrderStatus.FAILED, reasonCode, by, at);
     }
 
-    /** Hoàn hàng (F-09): trạng thái 4, luôn do batch nên người thực hiện là {@link #SYSTEM}. */
-    public static HistoryEntry returned(long orderId, long warehouseId, OffsetDateTime at) {
-        return new HistoryEntry(orderId, warehouseId, OrderStatus.RETURNED, null, SYSTEM, at);
+    /** Hoàn hàng (F-09): trạng thái 4. */
+    public static HistoryEntry returned(
+            long orderId, long warehouseId, String by, OffsetDateTime at) {
+        return new HistoryEntry(orderId, warehouseId, OrderStatus.RETURNED, null, by, at);
     }
 }
