@@ -7,16 +7,14 @@ import com.hhl.wms.TestcontainersConfiguration;
 import com.hhl.wms.batch.TriggerType;
 import com.hhl.wms.dto.dispatch.DispatchResult;
 import com.hhl.wms.dto.order.DeliveryRequest;
-import java.time.OffsetDateTime;
+import com.hhl.wms.service.ReturnService.ReturnResult;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,15 +24,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Điều phối chạy song song với lượt khác và với thao tác trả chỗ kho (CC-01, CC-03, thiết kế
- * 2.8.5). Hoàn hàng (5.10) chưa có nên phần khóa của nó được mô phỏng bằng chính {@link
- * WarehouseCapacityService}.
+ * 2.8.5).
  *
- * <p>Thứ tự xen kẽ được điều khiển bằng {@link HeldLock}, latch và {@code pg_locks}, không dùng
- * sleep cố định.
+ * <p>Thứ tự xen kẽ được điều khiển bằng {@link HeldLock} và {@code pg_locks}, không dùng sleep cố
+ * định.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -46,9 +42,8 @@ class DispatchConcurrencyIT {
             new DeliveryRequest(DeliveryRequest.SUCCESS, null);
 
     @Autowired DispatchService service;
-    @Autowired WarehouseCapacityService capacity;
     @Autowired DeliveryService delivery;
-    @Autowired TransactionTemplate tx;
+    @Autowired ReturnService returns;
     @Autowired JdbcTemplate jdbc;
 
     private final ExecutorService pool = Executors.newFixedThreadPool(8);
@@ -165,35 +160,19 @@ class DispatchConcurrencyIT {
                         "SELECT code FROM warehouse ORDER BY id DESC LIMIT 1", String.class);
         data.newOrderAt(high, 1);
         data.newOrderAt(low, 2);
-        jdbc.update(
-                "UPDATE warehouse SET available = available - 1 WHERE code IN (?, ?)", low, high);
-        CountDownLatch next = new CountDownLatch(1);
-        CountDownLatch lowLocked = new CountDownLatch(1);
-        Future<?> returnBatch =
-                pool.submit(() ->
-                        tx.executeWithoutResult(s -> {
-                            capacity.release(data.warehouseId(low), 1, OffsetDateTime.now());
-                            lowLocked.countDown();
-                            await(next);
-                            capacity.release(data.warehouseId(high), 1, OffsetDateTime.now());
-                        }));
-        await(lowLocked);
-        Future<Optional<DispatchResult>> run =
-                pool.submit(() -> service.run(TriggerType.SCHEDULE, "system"));
-        data.awaitBlockedSessions(1);
+        data.storedOrderAt(low, 3, 3);
+        data.storedOrderAt(high, 4, 3);
+        Future<Optional<ReturnResult>> returnRun;
+        Future<Optional<DispatchResult>> run;
+        try (HeldLock held = HeldLock.warehouse(jdbc, high)) {
+            returnRun = pool.submit(() -> returns.run(TriggerType.SCHEDULE, "system"));
+            data.awaitBlockedSessions(1); // hoàn hàng đã khóa kho low, đang chờ kho high
+            run = pool.submit(() -> service.run(TriggerType.SCHEDULE, "system"));
+            data.awaitBlockedSessions(2); // điều phối đã gán cả 2 kho, đang chờ kho low
+        }
 
-        next.countDown();
-
-        returnBatch.get();
+        assertThat(returnRun.get().orElseThrow().returned()).isEqualTo(2);
         assertThat(run.get().orElseThrow().assignedCount()).isEqualTo(2);
         data.assertCapacityReconciles();
-    }
-
-    private static void await(CountDownLatch latch) {
-        try {
-            assertThat(latch.await(30, TimeUnit.SECONDS)).isTrue();
-        } catch (InterruptedException e) {
-            throw new IllegalStateException(e);
-        }
     }
 }
