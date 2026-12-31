@@ -245,6 +245,8 @@ Biến chỉ dùng cho docker compose (`.env`): `DB_NAME`, `DB_PORT`, `FE_PORT`,
 
 Tắt batch tự động: `wms.batch.dispatch.enabled=false` (nút điều phối thủ công vẫn dùng được). Hai batch dùng PostgreSQL advisory lock nên không chạy trùng.
 
+BATCH-02 gửi mail sau khi đơn đã chuyển sang Hoàn hàng. Mail lỗi không tự gửi lại; tìm mã đơn chưa gửi được trong log BE theo từ khóa `SEND_FAIL`, `SMTP_DOWN`, `NO_EMAIL`. Kết quả từng lượt nằm ở bảng `batch_log`.
+
 ## Dữ liệu khởi tạo
 
 Flyway nạp khi BE khởi động lần đầu: 20 kho (tổng sức chứa 5.950), 5 lý do giao thất bại LD1–LD5 và 4 tài khoản.

@@ -11,7 +11,7 @@ import java.util.concurrent.TimeUnit;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * Dữ liệu và câu kiểm dùng chung cho IT điều phối và xác nhận giao. Các IT này cần nhiều
+ * Dữ liệu và câu kiểm dùng chung cho IT điều phối, xác nhận giao và hoàn hàng. Các IT này cần nhiều
  * transaction thật nên không dùng {@code @Transactional} để rollback, mà dọn bảng bằng {@link
  * #reset()}.
  */
@@ -42,34 +42,39 @@ class OrderTestData {
         return jdbc.queryForObject(
                 """
                 INSERT INTO orders (order_code, supplier_name, supplier_address, supplier_phone,
-                       supplier_lat, supplier_lon, receiver_name, receiver_address, receiver_phone,
-                       receiver_lat, receiver_lon, created_at, created_by)
-                SELECT ?, 'NCC', 'Hà Nội', '0912345678', 21.0, 105.8,
-                       'BNH', 'Hà Nội', '0987654321', latitude, longitude, ?, 'it'
+                       supplier_email, supplier_lat, supplier_lon, receiver_name, receiver_address,
+                       receiver_phone, receiver_email, receiver_lat, receiver_lon,
+                       created_at, created_by)
+                SELECT ?, 'NCC', 'Hà Nội', '0912345678', ?, 21.0, 105.8,
+                       'BNH', 'Hà Nội', '0987654321', ?, latitude, longitude, ?, 'it'
                   FROM warehouse WHERE code = ?
                 RETURNING id
                 """,
                 Long.class,
                 code(n),
+                supplierEmail(n),
+                receiverEmail(n),
                 createdAt,
                 whCode);
     }
 
     /**
      * Đơn số {@code n} đang nằm ở kho {@code whCode} và chiếm 1 chỗ: Lưu kho (1), hoặc Giao thất
-     * bại (3) nếu {@code failCount > 0}.
+     * bại (3) nếu {@code failCount > 0}; n lớn hơn thì giao sau.
      */
     long storedOrderAt(String whCode, int n, int failCount) {
         long id = newOrderAt(whCode, n);
         jdbc.update(
                 """
-                UPDATE orders SET status = ?, warehouse_id = ?, stored_at = ?, fail_count = ?
+                UPDATE orders SET status = ?, warehouse_id = ?, stored_at = ?, fail_count = ?,
+                       delivered_at = ?
                  WHERE id = ?
                 """,
                 failCount > 0 ? 3 : 1,
                 warehouseId(whCode),
                 FIRST_CREATED.plusHours(1),
                 failCount,
+                failCount > 0 ? FIRST_CREATED.plusHours(2).plusSeconds(n) : null,
                 id);
         jdbc.update("UPDATE warehouse SET available = available - 1 WHERE code = ?", whCode);
         return id;
@@ -77,6 +82,14 @@ class OrderTestData {
 
     static String code(int n) {
         return "DH-260105-%05d".formatted(n);
+    }
+
+    static String receiverEmail(int n) {
+        return "bnh%d@example.vn".formatted(n);
+    }
+
+    static String supplierEmail(int n) {
+        return "ncc%d@example.vn".formatted(n);
     }
 
     long warehouseId(String code) {

@@ -10,17 +10,17 @@ import com.hhl.wms.common.BusinessException;
 import com.hhl.wms.common.ErrorCode;
 import com.hhl.wms.dto.order.DeliveryRequest;
 import com.hhl.wms.dto.order.DeliveryResponse;
+import com.hhl.wms.service.ReturnService.ReturnResult;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
+import java.util.Optional;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,11 +30,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Xác nhận giao chạy song song với nhau và với batch (CC-04, CC-06, thiết kế 2.7.11). CC-03 nằm ở
- * {@code DispatchConcurrencyIT}; CC-05 thuộc BATCH-02 (5.10).
+ * {@code DispatchConcurrencyIT}, CC-05 ở {@code ReturnConcurrencyIT}.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -49,8 +48,7 @@ class DeliveryConcurrencyIT {
 
     @Autowired DeliveryService service;
     @Autowired DispatchService dispatch;
-    @Autowired WarehouseCapacityService capacity;
-    @Autowired TransactionTemplate tx;
+    @Autowired ReturnService returns;
     @Autowired JdbcTemplate jdbc;
     @Autowired Clock clock;
 
@@ -126,30 +124,18 @@ class DeliveryConcurrencyIT {
     /** CC-04: BATCH-02 đang hoàn đúng đơn đó → chờ, rồi SYSS-1101; chỗ kho chỉ được trả 1 lần. */
     @Test
     void orderBeingReturnedIsRejectedAfterWaiting() throws Exception {
-        long orderId = data.storedOrderAt("K-MD", 1, 3);
-        data.storedOrderAt("K-MD", 2, 0);
-        CountDownLatch locked = new CountDownLatch(1);
-        CountDownLatch commit = new CountDownLatch(1);
-        // Mô phỏng T1 của BATCH-02 (5.10): khóa đơn, chuyển sang 4, trả chỗ kho.
-        Future<?> returnBatch =
-                pool.submit(() ->
-                        tx.executeWithoutResult(s -> {
-                            OffsetDateTime now = OffsetDateTime.now(clock);
-                            jdbc.queryForList(
-                                    "SELECT id FROM orders WHERE id = ? FOR UPDATE", orderId);
-                            jdbc.update("UPDATE orders SET status = 4 WHERE id = ?", orderId);
-                            capacity.release(data.warehouseId("K-MD"), 1, now);
-                            locked.countDown();
-                            await(commit);
-                        }));
-        await(locked);
-        Future<DeliveryResponse> delivery =
-                pool.submit(() -> service.confirm(code(1), SUCCESS, "user01"));
-        data.awaitBlockedSessions(1);
+        data.storedOrderAt("K-MD", 1, 3);
+        data.storedOrderAt("K-MD", 2, 0); // còn 1 đơn khác để cộng thừa thì thấy ngay
+        Future<Optional<ReturnResult>> returnRun;
+        Future<DeliveryResponse> delivery;
+        try (HeldLock held = HeldLock.warehouse(jdbc, "K-MD")) {
+            returnRun = pool.submit(() -> returns.run(TriggerType.SCHEDULE, "system"));
+            data.awaitBlockedSessions(1); // đã khóa và đổi trạng thái đơn, đang chờ khóa kho
+            delivery = pool.submit(() -> service.confirm(code(1), SUCCESS, "user01"));
+            data.awaitBlockedSessions(2);
+        }
 
-        commit.countDown();
-
-        returnBatch.get();
+        assertThat(returnRun.get().orElseThrow().returned()).isEqualTo(1);
         assertThatThrownBy(delivery::get).satisfies(e -> assertInvalidStatus(e.getCause()));
         assertThat(data.order(1)).containsEntry("status", 4);
         data.assertCapacityReconciles();
@@ -229,13 +215,5 @@ class DeliveryConcurrencyIT {
                 .isInstanceOfSatisfying(
                         BusinessException.class,
                         b -> assertThat(b.getErrorCode()).isEqualTo(ErrorCode.SYSS_1101));
-    }
-
-    private static void await(CountDownLatch latch) {
-        try {
-            assertThat(latch.await(30, TimeUnit.SECONDS)).isTrue();
-        } catch (InterruptedException e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

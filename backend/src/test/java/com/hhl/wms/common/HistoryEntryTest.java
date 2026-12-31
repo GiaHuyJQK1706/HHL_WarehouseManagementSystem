@@ -20,7 +20,9 @@ class HistoryEntryTest {
         assertThat(HistoryEntry.failed(1, 7, "LD2", "admin", AT))
                 .extracting(HistoryEntry::status, HistoryEntry::failReasonCode)
                 .containsExactly(OrderStatus.FAILED, "LD2");
-        assertThat(HistoryEntry.returned(1, 7, AT).performedBy()).isEqualTo(HistoryEntry.SYSTEM);
+        assertThat(HistoryEntry.returned(1, 7, HistoryEntry.SYSTEM, AT))
+                .extracting(HistoryEntry::status, HistoryEntry::performedBy)
+                .containsExactly(OrderStatus.RETURNED, "system");
     }
 
     @Test
