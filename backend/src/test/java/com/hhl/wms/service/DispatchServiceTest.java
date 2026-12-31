@@ -20,6 +20,7 @@ import com.hhl.wms.batch.BatchJob;
 import com.hhl.wms.batch.BatchLockService;
 import com.hhl.wms.batch.BatchLogService;
 import com.hhl.wms.batch.BatchLogService.Counts;
+import com.hhl.wms.batch.BatchRunner;
 import com.hhl.wms.batch.TriggerType;
 import com.hhl.wms.common.HistoryEntry;
 import com.hhl.wms.common.OrderHistoryWriter;
@@ -65,9 +66,7 @@ class DispatchServiceTest {
                     repo,
                     capacity,
                     history,
-                    lock,
-                    batchLog,
-                    txManager,
+                    new BatchRunner(lock, batchLog, txManager),
                     new DispatchProperties(100, KEY, Duration.ofSeconds(5), Duration.ofSeconds(60)),
                     clock);
 
